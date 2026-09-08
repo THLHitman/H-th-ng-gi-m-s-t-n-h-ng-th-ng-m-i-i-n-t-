@@ -13,6 +13,7 @@ const routes = [
       { path: 'don-hang/tao', name: 'TaoDonHang', component: () => import('@/views/TaoDonHangView.vue'), meta: { roles: ['KHACH_HANG'] } },
       { path: 'don-hang/:ma', name: 'DonHangDetail', component: () => import('@/views/DonHangDetailView.vue') },
       { path: 'quet-ma',  name: 'QuetMa',    component: () => import('@/views/QuetMaView.vue'),   meta: { roles: ['ADMIN','KHO','SHIPPER'] } },
+      { path: 'giam-sat-dong-goi', name: 'GiamSatDongGoi', component: () => import('@/views/GiamSatDongGoiView.vue'), meta: { roles: ['ADMIN','KHACH_HANG'] } },
       { path: 'tai-khoan',name: 'TaiKhoan',  component: () => import('@/views/TaiKhoanView.vue'), meta: { roles: ['ADMIN'] } },
       { path: 'danh-muc', name: 'DanhMuc',   component: () => import('@/views/DanhMucView.vue'),  meta: { roles: ['ADMIN','QUAN_LY'] } },
       { path: 'danh-muc/them-buu-cuc', name: 'ThemBuuCuc', component: () => import('@/views/ThemBuuCucView.vue'), meta: { roles: ['ADMIN'] } },

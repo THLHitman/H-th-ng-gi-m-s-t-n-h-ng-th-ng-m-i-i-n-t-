@@ -1,51 +1,41 @@
 const { pool } = require('../config/database');
 
 // ─── Sinh mã vận đơn 19 ký tự ─────────────────────────────
-// Cấu trúc 19 số, trộn lẫn các phần:
+// Cấu trúc 19 số, ngẫu nhiên hoàn toàn:
 // [R1] (3 số)  : Ngẫu nhiên
-// [S1,S2,S3]   : 7 số seq tăng dần, chia S1(2) + S2(3) + S3(2)
+// [R2] (5 số)  : Ngẫu nhiên
+// [R3] (3 số)  : Ngẫu nhiên
 // [P]  (5 số)  : Mã xã
 // [W]  (2 số)  : Mã kho
-// [R2] (2 số)  : Mã tỉnh
-// Chuỗi: [R1][S1][P][S2][W][S3][R2]
-// Tổng: 3 + 2 + 5 + 3 + 2 + 2 + 2 = 19
-async function generateMaVanDon(maXaDich, maKhoDich, maTinh = '00') {
-  // Lấy seq_num tiếp theo
-  const [rows] = await pool.query(
-    'SELECT COALESCE(MAX(seq_num), 0) + 1 AS next_seq FROM don_hang'
-  );
-  const seq = rows[0].next_seq;
+// [R4] (1 số)  : Ngẫu nhiên checksum
+function generateMaVanDon(maXaDich, maKhoDich, maTinh = '00') {
+  // Tạo mã vận đơn hoàn toàn ngẫu nhiên để tránh phụ thuộc vào DB
+  const random1 = Math.floor(Math.random() * 900 + 100).toString().padStart(3, '0');
+  const random2 = Math.floor(Math.random() * 90000 + 10000).toString().padStart(5, '0');
+  const random3 = Math.floor(Math.random() * 900 + 100).toString().padStart(3, '0');
+  const xaPad   = maXaDich.toString().padStart(5, '0');
+  const khoPad  = maKhoDich.toString().padStart(2, '0');
+  const random4 = Math.floor(Math.random() * 10).toString();
 
-  const random  = Math.floor(Math.random() * 900 + 100).toString().padStart(3, '0'); // R1: 3 số
-  const seqPad  = seq.toString().padStart(7, '0');                                   // 7 số cho S1+S2+S3
-  const s1      = seqPad.slice(0, 2);                                               // S1: 2 số
-  const s2      = seqPad.slice(2, 5);                                               // S2: 3 số
-  const s3      = seqPad.slice(5, 7);                                               // S3: 2 số
-  const xaPad   = maXaDich.toString().padStart(5, '0');                              // P: 5 số
-  const khoPad  = maKhoDich.toString().padStart(2, '0');                             // W: 2 số
-  const tinhPad = maTinh.toString().padStart(2, '0');                                // R2: 2 số mã tỉnh
+  const maVanDon = `${random1}${random2}${xaPad}${random3}${khoPad}${random4}`;
+  // Tổng: 3 + 5 + 5 + 3 + 2 + 1 = 19
 
-  const maVanDon = `${random}${s1}${xaPad}${s2}${khoPad}${s3}${tinhPad}`;
-
-  return { maVanDon, seqNum: seq, segRandom: random };
+  return { maVanDon };
 }
 
 // ─── Parse mã vận đơn 19 ký tự ───────────────────────────────
-// Cấu trúc: [R1(3)][S1(2)][P(5)][S2(3)][W(2)][S3(2)][R2(2)] = 19
+// Cấu trúc: [R1(3)][R2(5)][P(5)][R3(3)][W(2)][R4(1)] = 19
 function parseMaVanDon(maVanDon) {
   if (!maVanDon || maVanDon.length !== 19) return null;
 
-  const segRandom = maVanDon.slice(0, 3);   // R1 (3)
-  const s1        = maVanDon.slice(3, 5);   // S1 (2)
-  const maXaDich  = maVanDon.slice(5, 10);  // P  (5)
-  const s2        = maVanDon.slice(10, 13); // S2 (3)
-  const maKhoDich = maVanDon.slice(13, 15); // W  (2)
-  const s3        = maVanDon.slice(15, 17); // S3 (2)
-  const maTinh    = maVanDon.slice(17, 19); // R2 (2)
+  const random1   = maVanDon.slice(0, 3);   // R1 (3)
+  const random2   = maVanDon.slice(3, 8);   // R2 (5)
+  const maXaDich  = maVanDon.slice(8, 13);  // P  (5)
+  const random3   = maVanDon.slice(13, 16); // R3 (3)
+  const maKhoDich = maVanDon.slice(16, 18); // W  (2)
+  const random4   = maVanDon.slice(18, 19); // R4 (1)
 
-  const seqNum = parseInt(`${s1}${s2}${s3}`, 10);
-
-  return { segRandom, seqNum, maXaDich, maKhoDich, maTinh };
+  return { maXaDich, maKhoDich, random1, random2, random3, random4 };
 }
 
 // ─── Phân trang ───────────────────────────────────────────

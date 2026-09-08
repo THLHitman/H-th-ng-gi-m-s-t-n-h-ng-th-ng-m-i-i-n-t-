@@ -11,6 +11,20 @@ const props = defineProps({
 
 const emit = defineEmits(['close'])
 
+function maskPhone(phone) {
+  if (!phone || phone === '---') return '---'
+  return phone.replace(/^(\d{3,4})\d{3}(\d{3})$/, '$1***$2')
+}
+
+function maskAddress(addr) {
+  if (!addr || addr === '---') return '---'
+  const parts = addr.split(',')
+  if (parts.length > 0) {
+    parts[0] = '***'
+  }
+  return parts.join(',')
+}
+
 function handlePrint() {
   const donHang = props.donHang
 
@@ -204,11 +218,11 @@ function handlePrint() {
 
     <div class="sender-section">
       <div class="label-text">Người gửi:<\/div>
-      <div class="value-text">${donHang.gui_ho_ten || '---'}<\/div>
+      <div class="value-text">${donHang.ten_nguoi_gui || donHang.gui_ho_ten || '---'}<\/div>
       <div class="label-text">Số điện thoại:<\/div>
-      <div class="value-text">${donHang.gui_sdt || '---'}<\/div>
+      <div class="value-text">${maskPhone(donHang.sdt_nguoi_gui || donHang.gui_sdt)}<\/div>
       <div class="label-text">Địa chỉ:<\/div>
-      <div class="value-text" style="font-size:10px;">${[donHang.gui_dia_chi, donHang.gui_phuong_xa, donHang.gui_quan_huyen, donHang.gui_tinh_thanh].filter(Boolean).join(', ') || '---'}<\/div>
+      <div class="value-text" style="font-size:10px;">${maskAddress([donHang.dia_chi_gui, donHang.gui_phuong_xa, donHang.gui_quan_huyen, donHang.gui_tinh_thanh].filter(Boolean).join(', '))}<\/div>
     <\/div>
 
     <div class="recipient-section">
@@ -216,12 +230,12 @@ function handlePrint() {
         <div class="label-text">Người nhận<\/div>
         <div class="value-text" style="font-size:13px; font-weight:bold; margin-bottom:8px;">${donHang.ten_nguoi_nhan}<\/div>
         <div class="label-text">Số điện thoại<\/div>
-        <div class="value-text">${donHang.sdt_nguoi_nhan}<\/div>
+        <div class="value-text">${maskPhone(donHang.sdt_nguoi_nhan)}<\/div>
       <\/div>
     <\/div>
 
     <div class="recipient-address">
-      ${[donHang.dia_chi_nhan, donHang.xa_nhan_ten, donHang.ten_tinh].filter(Boolean).join(', ') || '---'}
+      ${maskAddress([donHang.dia_chi_nhan, donHang.xa_nhan_ten, donHang.ten_tinh].filter(Boolean).join(', '))}
     <\/div>
 
     <div class="goods-section">
@@ -340,11 +354,11 @@ const donHangInfo = computed(() => props.donHang)
               <!-- Sender Info -->
               <div style="border: 1px solid #000; padding: 8px; margin-bottom: 5px; font-size: 12px;">
                 <div style="font-weight: bold; margin-bottom: 4px;">Người gửi:</div>
-                <div style="margin-bottom: 8px; font-size: 11px; min-height: 20px;">{{ donHangInfo.gui_ho_ten || '---' }}</div>
+                <div style="margin-bottom: 8px; font-size: 11px; min-height: 20px;">{{ donHangInfo.ten_nguoi_gui || donHangInfo.gui_ho_ten || '---' }}</div>
                 <div style="font-weight: bold; margin-bottom: 4px;">Số điện thoại:</div>
-                <div style="margin-bottom: 8px; font-size: 11px;">{{ donHangInfo.gui_sdt || '---' }}</div>
+                <div style="margin-bottom: 8px; font-size: 11px;">{{ maskPhone(donHangInfo.sdt_nguoi_gui || donHangInfo.gui_sdt) }}</div>
                 <div style="font-weight: bold; margin-bottom: 4px;">Địa chỉ:</div>
-                <div style="font-size: 10px;">{{ [donHangInfo.gui_dia_chi, donHangInfo.gui_phuong_xa, donHangInfo.gui_quan_huyen, donHangInfo.gui_tinh_thanh].filter(Boolean).join(', ') || '---' }}</div>
+                <div style="font-size: 10px;">{{ maskAddress([donHangInfo.dia_chi_gui, donHangInfo.gui_phuong_xa, donHangInfo.gui_quan_huyen, donHangInfo.gui_tinh_thanh].filter(Boolean).join(', ')) }}</div>
               </div>
 
               <!-- Recipient Info -->
@@ -352,12 +366,12 @@ const donHangInfo = computed(() => props.donHang)
                 <div style="font-weight: bold; margin-bottom: 4px; font-size: 11px;">Người nhận</div>
                 <div style="margin-bottom: 8px; font-size: 13px; font-weight: bold;">{{ donHangInfo.ten_nguoi_nhan }}</div>
                 <div style="font-weight: bold; margin-bottom: 4px; font-size: 11px;">Số điện thoại</div>
-                <div style="font-size: 12px; font-weight: bold;">{{ donHangInfo.sdt_nguoi_nhan }}</div>
+                <div style="font-size: 12px; font-weight: bold;">{{ maskPhone(donHangInfo.sdt_nguoi_nhan) }}</div>
               </div>
 
               <!-- Recipient Address -->
               <div style="border: 1px solid #000; padding: 8px; margin-bottom: 5px; font-size: 11px; min-height: 80px;">
-                {{ [donHangInfo.dia_chi_nhan, donHangInfo.xa_nhan_ten, donHangInfo.ten_tinh].filter(Boolean).join(', ') || '---' }}
+                {{ maskAddress([donHangInfo.dia_chi_nhan, donHangInfo.xa_nhan_ten, donHangInfo.ten_tinh].filter(Boolean).join(', ')) }}
               </div>
 
               <!-- Goods Info -->

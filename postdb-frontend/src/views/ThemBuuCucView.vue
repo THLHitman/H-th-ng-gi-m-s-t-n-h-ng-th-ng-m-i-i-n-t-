@@ -1,7 +1,7 @@
 <script setup>
-import { ref, reactive, onMounted, onBeforeUnmount, computed } from 'vue'
+import { ref, reactive, onMounted, onBeforeUnmount, computed, watch } from 'vue'
 import { danhMucApi } from '@/services/api'
-import { ArrowLeft, Check, AlertCircle, MapPin, Loader, Search, X } from 'lucide-vue-next'
+import { ArrowLeft, Check, AlertCircle, MapPin, Loader, Search, X, Landmark, Compass, Phone } from 'lucide-vue-next'
 import { useRouter } from 'vue-router'
 
 const router = useRouter()
@@ -56,10 +56,33 @@ const form = reactive({
   lng: null,
 })
 
+const maBuuCucSuffix = ref('')
+
+watch([() => form.xa_id, () => form.loai_buu_cuc], ([newXaId, newLoai]) => {
+  if (newXaId) {
+    let suffix = maBuuCucSuffix.value
+    if (!suffix || ['01', '02', '03'].includes(suffix)) {
+      if (newLoai === 'kho') suffix = '01'
+      else if (newLoai === 'phat') suffix = '02'
+      else if (newLoai === 'hub') suffix = '03'
+      maBuuCucSuffix.value = suffix
+    }
+  }
+})
+
+watch([() => form.xa_id, maBuuCucSuffix], ([newXaId, newSuffix]) => {
+  const xa = xaPhuong.value.find(x => x.xa_id === newXaId)
+  if (xa && xa.ma_xa && newSuffix && newSuffix.length === 2) {
+    form.ma_buu_cuc = `${xa.ma_xa}${newSuffix}`
+  } else {
+    form.ma_buu_cuc = ''
+  }
+})
+
 const loaiBuuCucOptions = [
-  { value: 'kho', label: '🏭 Kho trung tâm', desc: 'Kho chính, nơi tập kết hàng hóa' },
-  { value: 'phat', label: '📦 Điểm phát', desc: 'Điểm phát hàng cho khách hàng' },
-  { value: 'hub', label: '🔄 Hub trung chuyển', desc: 'Trung tâm chuyển tiếp giữa các kho' },
+  { value: 'kho', label: '🏭 Kho trung tâm', desc: 'Kho chính, tổng kho tập kết điều phối bưu phẩm' },
+  { value: 'phat', label: '📦 Điểm phát giao hàng', desc: 'Điểm nhận phát hàng trực tiếp cho người nhận' },
+  { value: 'hub', label: '🔄 Hub trung chuyển', desc: 'Trung tâm phân loại và chuyển tiếp bưu phẩm trung gian' },
 ]
 
 onMounted(async () => {
@@ -213,7 +236,6 @@ async function selectDiaChiSuggestion(item) {
   }
 }
 
-// Geocode address to coordinates
 async function handleGeocode() {
   if (!form.dia_chi.trim()) {
     message.value = { type: 'error', text: 'Vui lòng nhập địa chỉ trước' }
@@ -234,7 +256,7 @@ async function handleGeocode() {
 
     message.value = {
       type: 'success',
-      text: `✓ Tìm được tọa độ: ${result.data.coordinates.lat.toFixed(6)}, ${result.data.coordinates.lng.toFixed(6)}`
+      text: `✓ Định vị thành công: ${result.data.coordinates.lat.toFixed(6)}, ${result.data.coordinates.lng.toFixed(6)}`
     }
   } catch (err) {
     const errorMsg = err.response?.data?.message || err.message || 'Không thể geocode địa chỉ'
@@ -293,7 +315,6 @@ async function handleSubmit() {
     await danhMucApi.createBuuCuc(form)
     message.value = { type: 'success', text: 'Thêm bưu cục thành công!' }
     
-    // Reset form
     Object.assign(form, {
       ma_buu_cuc: '',
       ten_buu_cuc: '',
@@ -304,10 +325,10 @@ async function handleSubmit() {
       lat: null,
       lng: null,
     })
+    maBuuCucSuffix.value = ''
     selectedTinh.value = ''
     xaPhuong.value = []
 
-    // Redirect after 1.5s
     setTimeout(() => {
       router.push('/danh-muc')
     }, 1500)
@@ -325,128 +346,120 @@ function goBack() {
 </script>
 
 <template>
-  <div class="animate-fade-in">
+  <div class="animate-fade-in space-y-6">
     <!-- Header -->
-    <div class="page-header mb-6">
+    <div class="page-header">
       <div class="flex items-center gap-3">
         <button
           @click="goBack"
-          class="p-2 hover:bg-slate-100 rounded-lg transition-colors"
+          class="p-2 hover:bg-surface-200 rounded-xl transition-all"
           title="Quay lại"
         >
-          <ArrowLeft :size="20" class="text-slate-600" />
+          <ArrowLeft :size="18" class="text-surface-600" />
         </button>
         <div>
           <h1 class="page-title">Thêm bưu cục mới</h1>
-          <p class="text-sm text-slate-500 mt-0.5">Thêm bưu cục (kho, điểm phát, hub) vào hệ thống</p>
+          <p class="text-sm text-surface-500 mt-1 font-semibold">Tạo mới điểm bưu cục, tổng kho hoặc hub chuyển tiếp thông tin địa lý</p>
         </div>
       </div>
     </div>
 
-    <!-- Loading -->
-    <div v-if="loading" class="flex justify-center py-16">
-      <div class="w-6 h-6 border-2 border-brand-300 border-t-brand-600 rounded-full animate-spin" />
+    <!-- Loading layout -->
+    <div v-if="loading" class="flex justify-center py-20 card">
+      <div class="w-7 h-7 border-2 border-brand-300 border-t-brand-600 rounded-full animate-spin" />
     </div>
 
-    <!-- Form -->
-    <div v-else class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-      <!-- Main form -->
-      <div class="lg:col-span-2">
-        <div class="card p-6">
-          <!-- Message -->
-          <Transition name="fade">
-            <div
-              v-if="message.text"
-              class="mb-6 p-4 rounded-lg flex gap-3 items-start"
-              :class="
-                message.type === 'success'
-                  ? 'bg-green-50 border border-green-200'
-                  : 'bg-red-50 border border-red-200'
-              "
-            >
-              <component
-                :is="message.type === 'success' ? Check : AlertCircle"
-                :size="18"
-                :class="
-                  message.type === 'success'
-                    ? 'text-green-600 flex-shrink-0 mt-0.5'
-                    : 'text-red-600 flex-shrink-0 mt-0.5'
-                "
-              />
-              <p :class="message.type === 'success' ? 'text-green-700' : 'text-red-700'" class="text-sm">
-                {{ message.text }}
-              </p>
-            </div>
-          </Transition>
+    <!-- Form layout -->
+    <div v-else class="max-w-3xl">
+      <div class="card p-6 sm:p-8 space-y-6">
+        
+        <!-- Status message banners -->
+        <Transition name="fade">
+          <div
+            v-if="message.text"
+            class="p-4 rounded-xl flex gap-3 items-start border"
+            :class="message.type === 'success' ? 'bg-emerald-50 border-emerald-200 text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-400 dark:border-emerald-500/20' : 'bg-rose-50 border-rose-200 text-rose-800 dark:bg-rose-500/10 dark:text-rose-400 dark:border-rose-500/20'"
+          >
+            <component
+              :is="message.type === 'success' ? Check : AlertCircle"
+              :size="16"
+              class="shrink-0 mt-0.5"
+            />
+            <p class="text-xs font-bold">
+              {{ message.text }}
+            </p>
+          </div>
+        </Transition>
 
-          <form @submit.prevent="handleSubmit" class="space-y-5">
+        <form @submit.prevent="handleSubmit" class="space-y-5">
+          <!-- 2 Columns Grid: Tỉnh & Huyện -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <!-- Tỉnh thành -->
-            <div>
-              <label class="block text-sm font-semibold text-slate-700 mb-2">
-                Tỉnh / Thành phố <span class="text-red-500">*</span>
+            <div class="space-y-1.5">
+              <label class="block text-xs font-bold text-surface-500 uppercase tracking-wider">
+                Tỉnh / Thành phố *
               </label>
               <div class="relative">
-                <Search :size="16" class="absolute left-3 top-3 text-slate-400 pointer-events-none" />
+                <Search :size="14" class="absolute left-3.5 top-1/2 -translate-y-1/2 text-surface-400 pointer-events-none" />
                 <input
                   v-model="searchTinh"
                   @input="handleTinhTyping"
                   @focus="showTinhDropdown = true"
                   @blur="setTimeout(() => showTinhDropdown = false, 200)"
                   type="text"
-                  class="input-base pl-9 pr-10 w-full"
-                  placeholder="Gõ để tìm tỉnh/thành phố..."
+                  class="input-base !pl-10 text-xs font-semibold w-full"
+                  placeholder="Gõ tìm kiếm tỉnh/thành phố..."
                   autocomplete="off"
                 />
                 <button
                   v-if="searchTinh"
                   @click="clearTinh"
                   type="button"
-                  class="absolute right-2 top-2 p-1.5 hover:bg-slate-100 rounded transition-colors"
-                  title="Xóa"
+                  class="absolute right-2 top-1/2 -translate-y-1/2 p-1 hover:bg-surface-200 rounded transition-colors"
                 >
-                  <X :size="16" class="text-slate-600" />
+                  <X :size="14" class="text-surface-600" />
                 </button>
 
                 <Transition name="fade">
                   <div
                     v-if="showTinhDropdown"
-                    class="absolute top-full left-0 right-0 mt-1 bg-white border border-slate-200 rounded-lg shadow-lg z-50 max-h-64 overflow-y-auto"
+                    class="absolute top-full left-0 right-0 mt-1 bg-white border border-surface-200 rounded-xl shadow-lg z-50 max-h-64 overflow-y-auto"
                   >
-                    <div v-if="filteredTinh.length === 0" class="p-3 text-sm text-slate-500">
-                      Không tìm thấy tỉnh/thành phố phù hợp
+                    <div v-if="filteredTinh.length === 0" class="p-3 text-xs text-surface-400 font-semibold">
+                      Không tìm thấy dữ liệu phù hợp
                     </div>
                     <div
                       v-for="t in filteredTinh.slice(0, 30)"
                       :key="t.tinh_id"
                       @click="selectTinh(t)"
-                      class="p-3 hover:bg-blue-50 cursor-pointer border-b border-slate-100 last:border-b-0 transition-colors"
+                      class="p-3 hover:bg-brand-50/40 cursor-pointer border-b border-surface-100 last:border-b-0 transition-colors"
                     >
-                      <p class="font-medium text-sm text-slate-800">{{ t.ten_tinh }}</p>
-                      <p class="text-xs text-slate-500 mt-0.5">Mã: {{ t.ma_tinh }}</p>
+                      <p class="font-bold text-xs text-surface-800">{{ t.ten_tinh }}</p>
+                      <p class="text-[9px] text-surface-400 font-bold font-mono mt-0.5">Mã vùng: {{ t.ma_tinh }}</p>
                     </div>
                   </div>
                 </Transition>
               </div>
-              <p class="text-xs text-slate-500 mt-1.5">
-                {{ selectedTinh ? '✓ Đã chọn: ' + (selectedTinhObj?.ten_tinh || '') : 'Chọn tỉnh/thành phố từ gợi ý bên dưới' }}
+              <p class="text-[9px] font-bold uppercase tracking-widest text-brand-600" v-if="selectedTinh">
+                ✓ Đã chọn: {{ selectedTinhObj?.ten_tinh }}
               </p>
             </div>
 
             <!-- Xã phường -->
-            <div>
-              <label class="block text-sm font-semibold text-slate-700 mb-2">
-                Xã / Phường <span class="text-red-500">*</span>
+            <div class="space-y-1.5">
+              <label class="block text-xs font-bold text-surface-500 uppercase tracking-wider">
+                Xã / Phường / Thị trấn *
               </label>
               <div class="relative">
-                <Search :size="16" class="absolute left-3 top-3 text-slate-400 pointer-events-none" />
+                <Search :size="14" class="absolute left-3.5 top-1/2 -translate-y-1/2 text-surface-400 pointer-events-none" />
                 <input
                   v-model="searchXa"
                   @input="handleXaTyping"
                   @focus="showXaDropdown = true"
                   @blur="setTimeout(() => showXaDropdown = false, 200)"
                   type="text"
-                  class="input-base pl-9 pr-10 w-full"
-                  placeholder="Gõ để tìm xã/phường..."
+                  class="input-base !pl-10 text-xs font-semibold w-full"
+                  placeholder="Chọn xã/phường..."
                   autocomplete="off"
                   :disabled="!selectedTinh"
                 />
@@ -454,236 +467,196 @@ function goBack() {
                   v-if="searchXa"
                   @click="clearXa"
                   type="button"
-                  class="absolute right-2 top-2 p-1.5 hover:bg-slate-100 rounded transition-colors"
-                  title="Xóa"
+                  class="absolute right-2 top-1/2 -translate-y-1/2 p-1 hover:bg-surface-200 rounded transition-colors"
                 >
-                  <X :size="16" class="text-slate-600" />
+                  <X :size="14" class="text-surface-600" />
                 </button>
 
                 <Transition name="fade">
                   <div
                     v-if="showXaDropdown && selectedTinh"
-                    class="absolute top-full left-0 right-0 mt-1 bg-white border border-slate-200 rounded-lg shadow-lg z-50 max-h-64 overflow-y-auto"
+                    class="absolute top-full left-0 right-0 mt-1 bg-white border border-surface-200 rounded-xl shadow-lg z-50 max-h-64 overflow-y-auto"
                   >
-                    <div v-if="filteredXa.length === 0" class="p-3 text-sm text-slate-500">
-                      Không tìm thấy xã/phường phù hợp
+                    <div v-if="filteredXa.length === 0" class="p-3 text-xs text-surface-400 font-semibold">
+                      Không tìm thấy dữ liệu phù hợp
                     </div>
                     <div
                       v-for="x in filteredXa.slice(0, 30)"
                       :key="x.xa_id"
                       @click="selectXa(x)"
-                      class="p-3 hover:bg-blue-50 cursor-pointer border-b border-slate-100 last:border-b-0 transition-colors"
+                      class="p-3 hover:bg-brand-50/40 cursor-pointer border-b border-surface-100 last:border-b-0 transition-colors"
                     >
-                      <p class="font-medium text-sm text-slate-800">{{ x.ten_xa }}</p>
-                      <p class="text-xs text-slate-500 mt-0.5">Mã: {{ x.ma_xa }}</p>
+                      <p class="font-bold text-xs text-surface-800">{{ x.ten_xa }}</p>
+                      <p class="text-[9px] text-surface-400 font-bold font-mono mt-0.5">Mã phường xã: {{ x.ma_xa }}</p>
                     </div>
                   </div>
                 </Transition>
               </div>
-              <p class="text-xs text-slate-500 mt-1.5">
-                {{ form.xa_id ? '✓ Đã chọn: ' + (selectedXaObj?.ten_xa || '') : 'Chọn xã/phường từ gợi ý bên dưới' }}
+              <p class="text-[9px] font-bold uppercase tracking-widest text-brand-600" v-if="form.xa_id">
+                ✓ Đã chọn: {{ selectedXaObj?.ten_xa }}
               </p>
             </div>
+          </div>
 
-            <!-- Địa chỉ -->
-            <div>
-              <label class="block text-sm font-semibold text-slate-700 mb-2">Địa chỉ</label>
-              <div class="flex gap-2">
-                <div class="relative flex-1">
-                  <input
-                    v-model="form.dia_chi"
-                    @input="handleDiaChiTyping"
-                    @focus="showDiaChiDropdown = diaChiSuggestions.length > 0"
-                    @blur="setTimeout(() => showDiaChiDropdown = false, 200)"
-                    type="text"
-                    class="input-base w-full"
-                    placeholder="VD: 123 Phố Huế, Ba Đình, Hà Nội"
-                    autocomplete="off"
-                  />
+          <!-- Địa chỉ -->
+          <div class="space-y-1.5">
+            <label class="block text-xs font-bold text-surface-500 uppercase tracking-wider">Địa chỉ chi tiết (Định vị bản đồ)</label>
+            <div class="flex gap-2">
+              <div class="relative flex-1">
+                <input
+                  v-model="form.dia_chi"
+                  @input="handleDiaChiTyping"
+                  @focus="showDiaChiDropdown = diaChiSuggestions.length > 0"
+                  @blur="setTimeout(() => showDiaChiDropdown = false, 200)"
+                  type="text"
+                  class="input-base text-xs font-semibold w-full"
+                  placeholder="VD: số 2 Lê Thạch, Tràng Tiền, Hoàn Kiếm, Hà Nội"
+                  autocomplete="off"
+                />
 
-                  <Transition name="fade">
+                <Transition name="fade">
+                  <div
+                    v-if="showDiaChiDropdown"
+                    class="absolute top-full left-0 right-0 mt-1 bg-white border border-surface-200 rounded-xl shadow-lg z-50 max-h-64 overflow-y-auto"
+                  >
+                    <div v-if="searchingDiaChi" class="p-3 text-xs text-surface-400 font-semibold">Đang tìm dữ liệu địa chỉ...</div>
+                    <div v-else-if="diaChiSuggestions.length === 0" class="p-3 text-xs text-surface-400 font-semibold">Không tìm thấy địa chỉ gợi ý</div>
                     <div
-                      v-if="showDiaChiDropdown"
-                      class="absolute top-full left-0 right-0 mt-1 bg-white border border-slate-200 rounded-lg shadow-lg z-50 max-h-64 overflow-y-auto"
+                      v-for="item in diaChiSuggestions"
+                      :key="item.ref_id"
+                      @click="selectDiaChiSuggestion(item)"
+                      class="p-3 hover:bg-brand-50/40 cursor-pointer border-b border-surface-100 last:border-b-0 transition-colors"
                     >
-                      <div v-if="searchingDiaChi" class="p-3 text-sm text-slate-500">Đang tìm gợi ý...</div>
-                      <div v-else-if="diaChiSuggestions.length === 0" class="p-3 text-sm text-slate-500">Không có gợi ý phù hợp</div>
-                      <div
-                        v-for="item in diaChiSuggestions"
-                        :key="item.ref_id"
-                        @click="selectDiaChiSuggestion(item)"
-                        class="p-3 hover:bg-blue-50 cursor-pointer border-b border-slate-100 last:border-b-0 transition-colors"
-                      >
-                        <p class="font-medium text-sm text-slate-800">{{ item.display }}</p>
-                        <p v-if="item.ref_id" class="text-xs text-slate-500 mt-0.5">ref_id: {{ item.ref_id }}</p>
-                      </div>
+                      <p class="font-bold text-xs text-surface-800">{{ item.display }}</p>
                     </div>
-                  </Transition>
-                </div>
-
-                <button
-                  type="button"
-                  @click="handleGeocode"
-                  :disabled="geocoding || !form.dia_chi.trim()"
-                  class="px-4 py-2 bg-blue-600 text-white rounded-lg font-medium text-sm hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 whitespace-nowrap"
-                >
-                  <component :is="geocoding ? Loader : MapPin" :size="16" :class="geocoding && 'animate-spin'" />
-                  {{ geocoding ? 'Đang...' : 'Geocode' }}
-                </button>
-              </div>
-              <p class="text-xs text-slate-500 mt-1.5">Nhập địa chỉ rồi nhấn "Geocode" để lấy tọa độ (tùy chọn)</p>
-            </div>
-
-            <!-- Coordinates Display -->
-            <Transition name="fade">
-              <div v-if="form.lat && form.lng" class="p-4 bg-emerald-50 border border-emerald-200 rounded-lg">
-                <div class="flex items-start gap-3">
-                  <MapPin :size="18" class="text-emerald-600 flex-shrink-0 mt-0.5" />
-                  <div class="text-sm">
-                    <p class="font-semibold text-emerald-900">✓ Tọa độ đã xác định</p>
-                    <p class="text-emerald-700 font-mono text-xs mt-1">
-                      Latitude: {{ form.lat.toFixed(6) }} | Longitude: {{ form.lng.toFixed(6) }}
-                    </p>
                   </div>
-                </div>
+                </Transition>
               </div>
-            </Transition>
 
-            <!-- Mã bưu cục -->
-            <div>
-              <label class="block text-sm font-semibold text-slate-700 mb-2">
-                Mã bưu cục <span class="text-red-500">*</span>
-              </label>
-              <input
-                v-model="form.ma_buu_cuc"
-                type="text"
-                class="input-base font-mono text-lg tracking-widest"
-                placeholder="0000101"
-                maxlength="7"
-                @input="form.ma_buu_cuc = form.ma_buu_cuc.replace(/[^0-9]/g, '')"
-                required
-              />
-              <p class="text-xs text-slate-500 mt-1.5">
-                7 chữ số: 5 số mã xã + 2 số loại kho
-                <br />
-                <span class="font-mono text-slate-600">01=Kho TT | 02=Điểm phát | 03=Hub</span>
+              <button
+                type="button"
+                @click="handleGeocode"
+                :disabled="geocoding || !form.dia_chi.trim()"
+                class="px-4 py-2 bg-brand-600 text-white rounded-xl font-bold text-xs hover:bg-brand-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5 shadow-sm shadow-brand-100"
+              >
+                <component :is="geocoding ? Loader : MapPin" :size="13" :class="geocoding && 'animate-spin'" />
+                <span>{{ geocoding ? 'Đang lấy...' : 'Định vị' }}</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Coordinates Display -->
+          <Transition name="fade">
+            <div v-if="form.lat && form.lng" class="p-4 bg-emerald-50/50 border border-emerald-200 dark:bg-emerald-500/10 dark:border-emerald-500/20 rounded-xl space-y-1.5">
+              <p class="text-[10px] font-bold text-emerald-700 uppercase tracking-widest flex items-center gap-1">
+                <Compass :size="12" /> Kết quả định vị địa lý GPS
               </p>
+              <p class="text-xs font-mono font-bold text-emerald-800 dark:text-zinc-200">
+                Vĩ độ: {{ form.lat.toFixed(6) }} | Kinh độ: {{ form.lng.toFixed(6) }}
+              </p>
+            </div>
+          </Transition>
+
+          <!-- 2 Columns Grid: Mã bưu cục & Tên -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <!-- Mã bưu cục -->
+            <div class="space-y-1.5">
+              <label class="block text-xs font-bold text-surface-500 uppercase tracking-wider">
+                Mã bưu cục tự động (7 số) *
+              </label>
+              <div class="flex items-center">
+                <div class="h-[42px] px-3.5 bg-surface-100 border border-surface-200 border-r-0 rounded-l-xl font-mono text-sm font-bold text-surface-500 flex items-center justify-center">
+                  {{ selectedXaObj?.ma_xa || '_____' }}
+                </div>
+                <input
+                  v-model="maBuuCucSuffix"
+                  type="text"
+                  class="input-base rounded-l-none font-mono text-sm tracking-widest font-bold flex-1 h-[42px]"
+                  placeholder="2 số cuối, VD: 01"
+                  maxlength="2"
+                  @input="maBuuCucSuffix = maBuuCucSuffix.replace(/[^0-9]/g, '')"
+                  required
+                />
+              </div>
             </div>
 
             <!-- Tên bưu cục -->
-            <div>
-              <label class="block text-sm font-semibold text-slate-700 mb-2">
-                Tên bưu cục <span class="text-red-500">*</span>
+            <div class="space-y-1.5">
+              <label class="block text-xs font-bold text-surface-500 uppercase tracking-wider">
+                Tên bưu cục *
               </label>
               <input
                 v-model="form.ten_buu_cuc"
                 type="text"
-                class="input-base"
-                placeholder="VD: Kho Cầu Giấy Trung tâm"
+                class="input-base text-xs font-semibold"
+                placeholder="VD: Bưu cục Cầu Giấy Trung tâm"
                 required
               />
-              <p class="text-xs text-slate-500 mt-1.5">Tên dễ nhận biết cho nhân viên và khách hàng</p>
             </div>
+          </div>
 
-            <!-- Loại bưu cục -->
-            <div>
-              <label class="block text-sm font-semibold text-slate-700 mb-2">
-                Loại bưu cục <span class="text-red-500">*</span>
+          <!-- Loại bưu cục Options selection cards -->
+          <div class="space-y-1.5">
+            <label class="block text-xs font-bold text-surface-500 uppercase tracking-wider">
+              Loại bưu cục hệ thống *
+            </label>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <label v-for="opt in loaiBuuCucOptions" :key="opt.value" 
+                class="flex items-start gap-3 p-3.5 border-2 rounded-xl cursor-pointer hover:bg-surface-50/50 transition-colors"
+                :class="form.loai_buu_cuc === opt.value ? 'border-brand-500 bg-brand-50/40 shadow-sm' : 'border-surface-200'"
+              >
+                <input
+                  type="radio"
+                  :value="opt.value"
+                  v-model="form.loai_buu_cuc"
+                  class="mt-0.5 sr-only"
+                />
+                <div class="space-y-1">
+                  <p class="font-bold text-xs text-surface-800 flex items-center gap-1.5">
+                    <Landmark :size="12" class="text-brand-500" />
+                    {{ opt.label }}
+                  </p>
+                  <p class="text-[10px] leading-relaxed text-surface-400 font-semibold">{{ opt.desc }}</p>
+                </div>
               </label>
-              <div class="space-y-2">
-                <label v-for="opt in loaiBuuCucOptions" :key="opt.value" class="flex items-start gap-3 p-3 border border-slate-200 rounded-lg cursor-pointer hover:bg-slate-50 transition-colors"
-                  :class="form.loai_buu_cuc === opt.value ? 'border-brand-500 bg-brand-50' : ''"
-                >
-                  <input
-                    type="radio"
-                    :value="opt.value"
-                    v-model="form.loai_buu_cuc"
-                    class="mt-0.5 w-4 h-4"
-                  />
-                  <div>
-                    <p class="font-medium text-slate-800">{{ opt.label }}</p>
-                    <p class="text-xs text-slate-500">{{ opt.desc }}</p>
-                  </div>
-                </label>
-              </div>
             </div>
+          </div>
 
-            <!-- Số điện thoại -->
-            <div>
-              <label class="block text-sm font-semibold text-slate-700 mb-2">Số điện thoại</label>
+          <!-- Số điện thoại -->
+          <div class="space-y-1.5">
+            <label class="block text-xs font-bold text-surface-500 uppercase tracking-wider">Số điện thoại hotline</label>
+            <div class="relative">
+              <Phone :size="14" class="absolute left-3.5 top-1/2 -translate-y-1/2 text-surface-400" />
               <input
                 v-model="form.so_dien_thoai"
                 type="tel"
-                class="input-base"
-                placeholder="VD: 024 1234 5678"
+                class="input-base !pl-10 text-xs font-semibold"
+                placeholder="VD: 02431234567"
               />
-              <p class="text-xs text-slate-500 mt-1.5">Số điện thoại liên hệ (tùy chọn)</p>
-            </div>
-
-            <!-- Buttons -->
-            <div class="flex gap-3 pt-4">
-              <button
-                type="button"
-                @click="goBack"
-                class="btn-secondary flex-1"
-                :disabled="submitting"
-              >
-                Quay lại
-              </button>
-              <button
-                type="submit"
-                class="btn-primary flex-1"
-                :disabled="submitting"
-                :class="submitting && 'opacity-50 cursor-not-allowed'"
-              >
-                <span v-if="submitting" class="inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin mr-2" />
-                {{ submitting ? 'Đang thêm...' : 'Thêm bưu cục' }}
-              </button>
-            </div>
-          </form>
-        </div>
-      </div>
-
-      <!-- Info panel -->
-      <div class="lg:col-span-1">
-        <div class="card p-5 bg-gradient-to-br from-blue-50 to-slate-50 border border-blue-200">
-          <h3 class="font-semibold text-slate-800 mb-4">💡 Hướng dẫn</h3>
-          <div class="space-y-4 text-sm">
-            <div>
-              <p class="font-medium text-slate-700 mb-1">Mã bưu cục</p>
-              <p class="text-slate-600 text-xs leading-relaxed">
-                Mã bưu cục gồm 7 chữ số: 5 chữ số đầu là mã xã/phường, 2 chữ số cuối là mã loại kho (01, 02, 03)
-              </p>
-            </div>
-            <div>
-              <p class="font-medium text-slate-700 mb-1">Loại bưu cục</p>
-              <ul class="text-slate-600 text-xs space-y-1.5">
-                <li>• <strong>Kho TT:</strong> Kho trung tâm tập kết hàng hóa</li>
-                <li>• <strong>Điểm phát:</strong> Điểm phát hàng cuối cùng</li>
-                <li>• <strong>Hub:</strong> Trung tâm chuyển tiếp</li>
-              </ul>
-            </div>
-            <div class="bg-white p-3 rounded-lg border border-blue-100">
-              <p class="text-slate-600 text-xs"><strong>Lưu ý:</strong> Các thông tin được đánh dấu <span class="text-red-500">*</span> là bắt buộc</p>
             </div>
           </div>
-        </div>
+
+          <!-- Form Actions buttons -->
+          <div class="flex flex-col sm:flex-row gap-3 pt-3 border-t border-surface-200/50">
+            <button
+              type="button"
+              @click="goBack"
+              class="btn-secondary flex-1 font-bold text-xs !py-3"
+              :disabled="submitting"
+            >
+              Hủy bỏ & Quay về
+            </button>
+            <button
+              type="submit"
+              class="btn-primary flex-1 font-bold text-xs !py-3 flex items-center justify-center gap-1.5 shadow-md shadow-brand-100"
+              :disabled="submitting"
+            >
+              <span v-if="submitting" class="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+              <span>{{ submitting ? 'Đang khởi tạo...' : 'Xác nhận thêm bưu cục' }}</span>
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   </div>
 </template>
-
-<style scoped>
-.animate-fade-in {
-  animation: fadeIn 0.3s ease-in;
-}
-
-@keyframes fadeIn {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-</style>

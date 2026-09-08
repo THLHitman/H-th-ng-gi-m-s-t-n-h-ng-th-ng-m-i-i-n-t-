@@ -63,11 +63,21 @@ const register = asyncHandler(async (req, res) => {
     await conn.beginTransaction();
 
     try {
-      // Create khach_hang record
+      // Tạo bản ghi địa chỉ trong bảng dia_chi (xa_id để NULL do chưa có khi đăng ký)
+      let diaChiId = null;
+      if (dia_chi && dia_chi.trim()) {
+        const [dcResult] = await conn.query(
+          `INSERT INTO dia_chi (tinh_id, xa_id, dia_chi_chi_tiet) VALUES (NULL, NULL, ?)`,
+          [dia_chi.trim()]
+        );
+        diaChiId = dcResult.insertId;
+      }
+
+      // Tạo khach_hang record
       const [khResult] = await conn.query(
-        `INSERT INTO khach_hang (ma_kh, ho_ten, so_dien_thoai, email, dia_chi, loai_kh, xa_id)
-         VALUES (?, ?, ?, ?, ?, 'ca_nhan', 1)`,
-        [`KH_${Date.now()}`, ho_ten, so_dien_thoai, email || null, dia_chi]
+        `INSERT INTO khach_hang (ma_kh, ho_ten, so_dien_thoai, email, loai_kh, dia_chi_id)
+         VALUES (?, ?, ?, ?, 'ca_nhan', ?)`,
+        [`KH_${Date.now()}`, ho_ten, so_dien_thoai, email || null, diaChiId]
       );
 
       const kh_id = khResult.insertId;
@@ -115,7 +125,7 @@ const login = asyncHandler(async (req, res) => {
     `SELECT tk.tai_khoan_id, tk.username, tk.password_hash, tk.trang_thai,
             tk.nhan_vien_id, tk.khach_hang_id,
             vt.ma_vai_tro, vt.ten_vai_tro,
-            nv.ho_ten, nv.buu_cuc_id, nv.ten_vi_tri_mo_ta,
+            nv.ho_ten, nv.buu_cuc_id,
             kh.ho_ten AS ho_ten_kh
      FROM tai_khoan tk
      JOIN vai_tro vt ON tk.vai_tro_id = vt.vai_tro_id
@@ -162,8 +172,7 @@ const login = asyncHandler(async (req, res) => {
       ho_ten:          user.ho_ten || user.ho_ten_kh,
       ma_vai_tro:      user.ma_vai_tro,
       ten_vai_tro:     user.ten_vai_tro,
-      buu_cuc_id:      user.buu_cuc_id,
-      ten_vi_tri_mo_ta: user.ten_vi_tri_mo_ta,
+      buu_cuc_id:      user.buu_cuc_id
     },
   });
 });
@@ -174,14 +183,16 @@ const getProfile = asyncHandler(async (req, res) => {
     `SELECT tk.tai_khoan_id, tk.username, tk.ngay_tao, tk.lan_dang_nhap_cuoi,
             vt.ma_vai_tro, vt.ten_vai_tro,
             nv.nv_id, nv.ma_nv, nv.ho_ten, nv.so_dien_thoai,
-            nv.ten_vi_tri_mo_ta,
             bc.ma_buu_cuc, bc.ten_buu_cuc,
-            kh.kh_id, kh.ma_kh, kh.ho_ten AS ho_ten_kh, kh.dia_chi AS dia_chi_kh
+            kh.kh_id, kh.ma_kh, kh.ho_ten AS ho_ten_kh,
+            dc.dia_chi_chi_tiet AS dia_chi_kh,
+            dc.lat AS kh_lat, dc.lng AS kh_lng, kh.dia_chi_id
      FROM tai_khoan tk
      JOIN vai_tro vt ON tk.vai_tro_id = vt.vai_tro_id
      LEFT JOIN nhan_vien nv ON tk.nhan_vien_id = nv.nv_id
      LEFT JOIN buu_cuc bc ON nv.buu_cuc_id = bc.buu_cuc_id
      LEFT JOIN khach_hang kh ON tk.khach_hang_id = kh.kh_id
+     LEFT JOIN dia_chi dc ON kh.dia_chi_id = dc.id_diachi
      WHERE tk.tai_khoan_id = ?`,
     [req.user.tai_khoan_id]
   );
@@ -205,16 +216,37 @@ const updateCustomerAddress = asyncHandler(async (req, res) => {
     return res.status(400).json({ success: false, message: 'Tài khoản không gắn với hồ sơ khách hàng' });
   }
 
-  const [result] = await pool.query(
-    'UPDATE khach_hang SET dia_chi = ? WHERE kh_id = ?',
-    [dia_chi.trim(), req.user.khach_hang_id]
-  );
+  const diaChiTrim = dia_chi.trim();
 
-  if (!result.affectedRows) {
+  // Kiểm tra xem KH đã có dia_chi_id chưa
+  const [[kh]] = await pool.query(
+    'SELECT dia_chi_id FROM khach_hang WHERE kh_id = ?',
+    [req.user.khach_hang_id]
+  );
+  if (!kh) {
     return res.status(404).json({ success: false, message: 'Không tìm thấy hồ sơ khách hàng' });
   }
 
-  res.json({ success: true, message: 'Cập nhật địa chỉ thành công', data: { dia_chi } });
+  if (kh.dia_chi_id) {
+    // Cập nhật bản ghi dia_chi hiện có
+    await pool.query(
+      'UPDATE dia_chi SET dia_chi_chi_tiet = ? WHERE id_diachi = ?',
+      [diaChiTrim, kh.dia_chi_id]
+    );
+  } else {
+    // Tạo mới bản ghi dia_chi rồi gán vào khach_hang
+    const [dcResult] = await pool.query(
+      'INSERT INTO dia_chi (tinh_id, xa_id, dia_chi_chi_tiet) VALUES (NULL, NULL, ?)',
+      [diaChiTrim]
+    );
+    await pool.query(
+      'UPDATE khach_hang SET dia_chi_id = ? WHERE kh_id = ?',
+      [dcResult.insertId, req.user.khach_hang_id]
+    );
+    return res.json({ success: true, message: 'Cập nhật địa chỉ thành công', data: { dia_chi: diaChiTrim } });
+  }
+
+  res.json({ success: true, message: 'Cập nhật địa chỉ thành công', data: { dia_chi: diaChiTrim } });
 });
 
 // PUT /api/auth/change-password

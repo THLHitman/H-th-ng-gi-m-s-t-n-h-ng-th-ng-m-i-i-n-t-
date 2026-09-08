@@ -1,7 +1,7 @@
 <script setup>
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, nextTick, onBeforeUnmount } from 'vue'
 import { donHangApi, danhMucApi } from '@/services/api'
-import { AlertCircle, CheckCircle, Search, MapPin } from 'lucide-vue-next'
+import { AlertCircle, CheckCircle, Search, MapPin, Package, Calendar, Phone, ArrowLeft } from 'lucide-vue-next'
 
 const trackingNumber = ref('')
 const phoneNumber    = ref('')
@@ -10,16 +10,13 @@ const error          = ref('')
 const shipment       = ref(null)
 const searched       = ref(false)
 
-// ─── API Key (chỉ dùng để kiểm tra có cấu hình chưa) ────────
 const VIETMAP_API_KEY = import.meta.env.VITE_VIETMAP_API_KEY || ''
 
-// ─── GPS ưu tiên: bưu cục quét gần nhất → GPS đơn → null ──
 const currentLocationMap = computed(() => {
   if (!shipment.value) return null
 
   const history = shipment.value.lich_su_quet || []
 
-  // Ưu tiên 1: bưu cục có GPS trong lịch sử quét (duyệt từ cuối)
   for (let i = history.length - 1; i >= 0; i--) {
     const h = history[i]
     if (h.bc_lat && h.bc_lng) {
@@ -33,60 +30,178 @@ const currentLocationMap = computed(() => {
     }
   }
 
-  // Ưu tiên 2: GPS từ đơn hàng (địa chỉ nhận)
-  if (shipment.value.gps_lat && shipment.value.gps_lng) {
-    return {
-      lat:       parseFloat(shipment.value.gps_lat),
-      lng:       parseFloat(shipment.value.gps_lng),
-      address:   shipment.value.dia_chi_nhan || 'Địa chỉ người nhận',
-      label:     'Địa chỉ giao hàng',
-      timestamp: shipment.value.thoi_gian_tao,
-    }
-  }
-
   return null
 })
 
-// ─── Bản đồ tĩnh: load qua proxy backend → blob URL ────────
-const staticMapUrl = ref(null)
+const timelineEvents = computed(() => {
+  if (!shipment.value) return []
+  
+  const events = []
+  
+  events.push({
+    ten_buu_cuc: 'Hệ thống',
+    quet_trang_thai: 'Đơn hàng được tạo thành công',
+    thoi_gian_quet: shipment.value.thoi_gian_tao,
+    nv_ho_ten: null,
+    isCreated: true
+  })
+  
+  if (shipment.value.lich_su_quet && shipment.value.lich_su_quet.length > 0) {
+    events.push(...shipment.value.lich_su_quet)
+  }
+  
+  return events.reverse()
+})
+
 const mapLoading   = ref(false)
+let mapInstance = null
+let markerInstance = null
 
 watch(currentLocationMap, async (loc) => {
-  // Revoke URL cũ để tránh rò rỉ bộ nhớ
-  if (staticMapUrl.value) {
-    URL.revokeObjectURL(staticMapUrl.value)
-    staticMapUrl.value = null
+  if (!loc) {
+    if (mapInstance) {
+      mapInstance.remove()
+      mapInstance = null
+      markerInstance = null
+    }
+    return
   }
-  if (!loc) return
 
   mapLoading.value = true
-  try {
-    staticMapUrl.value = await danhMucApi.staticMap({
-      lat:     loc.lat,
-      lng:     loc.lng,
-      address: loc.address,
-      zoom:    15,
-      size:    '600x400',
-    })
-  } catch (e) {
-    console.warn('Static map error:', e)
-  } finally {
+  
+  // Chờ cho phần tử DOM được Vue render xong
+  await nextTick()
+
+  const mapEl = document.getElementById('tracking-map')
+  if (!mapEl) {
     mapLoading.value = false
+    return
+  }
+
+  // Đợi thư viện Vietmap GL tải xong từ CDN
+  let retries = 0
+  while (!window.vietmapgl && retries < 30) {
+    await new Promise(resolve => setTimeout(resolve, 100))
+    retries++
+  }
+
+  if (!window.vietmapgl) {
+    console.error('Không thể tải thư viện Vietmap GL từ CDN')
+    mapLoading.value = false
+    return
+  }
+
+  // Lấy API Key động của Vietmap từ backend
+  let key = VIETMAP_API_KEY
+  if (!key) {
+    try {
+      const { data } = await danhMucApi.vietmapKey()
+      key = data.apiKey
+    } catch (e) {
+      console.warn('Không thể tải key Vietmap từ backend:', e)
+    }
+  }
+
+  if (!key) {
+    mapLoading.value = false
+    return
+  }
+
+  const latLng = [loc.lng, loc.lat] // Vietmap GL dùng định dạng [lng, lat]
+
+  if (!mapInstance) {
+    try {
+      mapInstance = new window.vietmapgl.Map({
+        container: 'tracking-map',
+        style: `https://maps.vietmap.vn/maps/styles/tm/style.json?apikey=${key}`,
+        center: latLng,
+        zoom: 15,
+        transformRequest: (url, resourceType) => {
+          if (url.includes('vietmap.vn')) {
+            let newUrl = url;
+            if (url.includes('apikey=')) {
+              newUrl = url.replace(/apikey=[a-zA-Z0-9]+/g, `apikey=${key}`);
+            } else {
+              const separator = url.includes('?') ? '&' : '?';
+              newUrl = `${url}${separator}apikey=${key}`;
+            }
+            console.log('[MAP_URL_TRANSFORM] Replaced:', url, '->', newUrl);
+            return { url: newUrl };
+          }
+          return { url };
+        }
+      })
+
+      mapInstance.addControl(new window.vietmapgl.NavigationControl(), 'top-right')
+
+      // Khi bản đồ load xong, tắt trạng thái loading và tự động resize để tránh lỗi hiển thị lệch
+      mapInstance.on('load', () => {
+        mapLoading.value = false
+        mapInstance.resize()
+      })
+
+      mapInstance.on('error', (err) => {
+        console.warn('Lỗi tải bản đồ (không nghiêm trọng):', err?.error?.message || err?.message || err)
+        // Vẫn tắt loading để xem được những gì hiển thị được
+        mapLoading.value = false
+      })
+
+      // Fallback tắt loading sau tối đa 2.5 giây đề phòng sự cố kết nối
+      setTimeout(() => {
+        if (mapLoading.value) {
+          mapLoading.value = false
+          if (mapInstance) mapInstance.resize()
+        }
+      }, 2500)
+
+      markerInstance = new window.vietmapgl.Marker()
+        .setLngLat(latLng)
+        .setPopup(new window.vietmapgl.Popup({ offset: 25 })
+          .setHTML(`<div style="font-family: 'Sora', sans-serif; padding: 4px;"><b style="color: #4f46e5; font-size: 12px;">${loc.label}</b><br><span style="font-size: 11px; color: #4b5563;">${loc.address}</span></div>`))
+        .addTo(mapInstance)
+
+      markerInstance.togglePopup()
+    } catch (err) {
+      console.error('Lỗi khởi tạo bản đồ Vietmap GL:', err)
+      mapLoading.value = false
+    }
+  } else {
+    try {
+      mapInstance.setCenter(latLng)
+      markerInstance.setLngLat(latLng)
+        .setPopup(new window.vietmapgl.Popup({ offset: 25 })
+          .setHTML(`<div style="font-family: 'Sora', sans-serif; padding: 4px;"><b style="color: #4f46e5; font-size: 12px;">${loc.label}</b><br><span style="font-size: 11px; color: #4b5563;">${loc.address}</span></div>`))
+      
+      // Mở popup và tự resize lại bản đồ
+      markerInstance.togglePopup()
+      mapInstance.resize()
+      mapLoading.value = false
+    } catch (err) {
+      console.error('Lỗi cập nhật bản đồ Vietmap GL:', err)
+      mapLoading.value = false
+    }
   }
 }, { immediate: true })
 
-// ─── Trạng thái map ──────────────────────────────────────────
+onBeforeUnmount(() => {
+  if (mapInstance) {
+    mapInstance.remove()
+    mapInstance = null
+    markerInstance = null
+  }
+})
+
 const TRANG_THAI_MAP = {
-  'CHO_LAY':        { label: 'Chờ lấy',          color: 'bg-slate-100 text-slate-700' },
-  'DANG_LAY':       { label: 'Đang lấy',          color: 'bg-blue-100 text-blue-700' },
-  'DA_LAY':         { label: 'Đã lấy',            color: 'bg-blue-100 text-blue-700' },
-  'TAI_KHO':        { label: 'Tại kho',            color: 'bg-purple-100 text-purple-700' },
-  'DANG_VAN_CHUYEN':{ label: 'Đang vận chuyển',   color: 'bg-orange-100 text-orange-700' },
-  'TAI_KHO_PHAT':   { label: 'Kho phát',           color: 'bg-purple-100 text-purple-700' },
-  'DANG_PHAT':      { label: 'Đang phát',          color: 'bg-orange-100 text-orange-700' },
-  'DA_GIAO':        { label: 'Đã giao',            color: 'bg-green-100 text-green-700' },
-  'GIAO_THAT_BAI':  { label: 'Thất bại',           color: 'bg-red-100 text-red-700' },
-  'HOAN_HANG':      { label: 'Hoàn hàng',          color: 'bg-red-100 text-red-700' },
+  'CHO_LAY':        { label: 'Chờ lấy',          color: 'bg-slate-50 text-slate-600 border border-slate-200/50' },
+  'DANG_LAY':       { label: 'Đang lấy',          color: 'bg-sky-50 text-sky-600 border border-sky-200/50' },
+  'DA_LAY':         { label: 'Đã lấy',            color: 'bg-indigo-50 text-indigo-600 border border-indigo-200/50' },
+  'TAI_KHO':        { label: 'Tại kho',            color: 'bg-violet-50 text-violet-600 border border-violet-200/50' },
+  'DANG_VAN_CHUYEN':{ label: 'Đang vận chuyển',   color: 'bg-amber-50 text-amber-600 border border-amber-200/50 animate-pulse' },
+  'TAI_KHO_PHAT':   { label: 'Kho phát',           color: 'bg-orange-50 text-orange-600 border border-orange-200/50' },
+  'DANG_PHAT':      { label: 'Đang phát',          color: 'bg-cyan-50 text-cyan-600 border border-cyan-200/50 animate-pulse' },
+  'DA_GIAO':        { label: 'Đã giao',            color: 'bg-emerald-50 text-emerald-600 border border-emerald-200/50' },
+  'GIAO_THAT_BAI':  { label: 'Thất bại',           color: 'bg-rose-50 text-rose-600 border border-rose-200/50' },
+  'HOAN_HANG':      { label: 'Hoàn hàng',          color: 'bg-purple-50 text-purple-600 border border-purple-200/50' },
 }
 
 async function handleSearch() {
@@ -94,7 +209,7 @@ async function handleSearch() {
   shipment.value = null
 
   if (!trackingNumber.value.trim()) {
-    error.value = 'Vui lòng nhập mã vận đơn'
+    error.value = 'Vui lòng nhập mã vận đơn để tiếp tục'
     return
   }
 
@@ -107,7 +222,7 @@ async function handleSearch() {
     shipment.value = data.data
     searched.value = true
   } catch (e) {
-    error.value    = e.response?.data?.message || 'Không tìm thấy đơn hàng'
+    error.value    = e.response?.data?.message || 'Mã vận đơn không tồn tại hoặc sai số điện thoại'
     searched.value = true
   } finally {
     loading.value = false
@@ -120,171 +235,181 @@ function handleKeyPress(e) {
 </script>
 
 <template>
-  <div class="min-h-screen bg-gradient-to-br from-surface-50 via-blue-50/30 to-brand-50/20">
-    <!-- Background pattern -->
-    <div class="absolute inset-0 overflow-hidden pointer-events-none">
-      <div class="absolute -top-40 -right-40 w-96 h-96 bg-brand-100/40 rounded-full blur-3xl" />
-      <div class="absolute -bottom-40 -left-40 w-96 h-96 bg-indigo-100/30 rounded-full blur-3xl" />
-    </div>
+  <div class="min-h-screen bg-gradient-to-br from-surface-50 via-brand-50/20 to-indigo-50/30 p-4 sm:p-6 relative overflow-hidden flex flex-col items-center">
+    
+    <!-- Glowing blobs -->
+    <div class="absolute -top-48 -right-48 w-96 h-96 bg-brand-200/40 rounded-full blur-3xl" />
+    <div class="absolute -bottom-48 -left-48 w-96 h-96 bg-indigo-200/30 rounded-full blur-3xl" />
 
-    <div class="relative">
-      <!-- Header -->
-      <div class="bg-gradient-to-r from-brand-500 to-brand-700 text-white py-8">
-        <div class="max-w-4xl mx-auto px-4">
-          <h1 class="text-3xl font-bold mb-2">Tra cứu đơn hàng</h1>
-          <p class="text-brand-100">Nhập mã vận đơn để kiểm tra trạng thái giao hàng</p>
+    <div class="relative w-full max-w-4xl space-y-6 z-10 my-auto">
+      <!-- Title & Branding -->
+      <div class="text-center space-y-3">
+        <div class="inline-flex w-14 h-14 rounded-2xl bg-gradient-to-br from-brand-500 to-brand-600 items-center justify-center shadow-lg shadow-brand-200">
+          <Package :size="28" class="text-white" />
         </div>
+        <h1 class="text-3xl sm:text-4xl font-extrabold font-display text-surface-900 dark:text-zinc-100 tracking-tight">Tra cứu hành trình</h1>
+        <p class="text-surface-500 text-sm font-semibold">Theo dõi bưu gửi, cập nhật trạng thái đơn hàng thời gian thực</p>
       </div>
 
-      <!-- Search Card -->
-      <div class="max-w-4xl mx-auto px-4 py-8">
-        <div class="card p-8">
-          <!-- Search Form -->
-          <div class="space-y-4">
-            <div>
-              <label class="block text-sm font-medium text-slate-700 mb-2">Mã vận đơn *</label>
+      <!-- Main Search Card -->
+      <div class="card p-6 sm:p-8 bg-white/70 backdrop-blur-lg">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <!-- Mã vận đơn -->
+          <div>
+            <label class="block text-xs font-bold uppercase tracking-wider text-surface-500 mb-1.5">Mã vận đơn *</label>
+            <div class="relative">
+              <Package :size="15" class="absolute left-4 top-1/2 -translate-y-1/2 text-surface-400" />
               <input
                 v-model="trackingNumber"
                 @keypress="handleKeyPress"
-                class="input-base"
-                placeholder="VD: A1B000000010019201"
+                class="input-base !pl-11"
+                placeholder="VD: PDB123456789"
                 :disabled="loading"
               />
             </div>
+          </div>
 
-            <div>
-              <label class="block text-sm font-medium text-slate-700 mb-2">Số điện thoại người nhận</label>
+          <!-- SĐT Người nhận -->
+          <div>
+            <label class="block text-xs font-bold uppercase tracking-wider text-surface-500 mb-1.5">Số điện thoại nhận (tùy chọn)</label>
+            <div class="relative">
+              <Phone :size="15" class="absolute left-4 top-1/2 -translate-y-1/2 text-surface-400" />
               <input
                 v-model="phoneNumber"
                 @keypress="handleKeyPress"
-                class="input-base"
-                placeholder="Nhập số điện thoại (tùy chọn)"
+                class="input-base !pl-11"
+                placeholder="Nhập SĐT để bảo mật"
                 type="tel"
                 :disabled="loading"
               />
             </div>
-
-            <button
-              @click="handleSearch"
-              :disabled="loading"
-              class="btn-primary w-full"
-            >
-              <Search v-if="!loading" :size="16" />
-              <span v-else class="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-              {{ loading ? 'Đang tìm kiếm...' : 'Tra cứu' }}
-            </button>
           </div>
+        </div>
 
-          <!-- Error -->
-          <Transition name="fade">
-            <div v-if="error && searched" class="mt-6 flex items-start gap-3 p-4 rounded-lg bg-red-50 border border-red-200">
-              <AlertCircle :size="20" class="text-red-600 shrink-0 mt-0.5" />
-              <div class="text-sm text-red-600">{{ error }}</div>
+        <button
+          @click="handleSearch"
+          :disabled="loading"
+          class="btn-primary w-full mt-5 !py-3.5 flex items-center justify-center gap-2 font-bold"
+        >
+          <Search v-if="!loading" :size="16" />
+          <span v-else class="w-4.5 h-4.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+          {{ loading ? 'Đang kiểm tra thông tin...' : 'Tra cứu hành trình' }}
+        </button>
+
+        <!-- Error panel -->
+        <Transition name="fade">
+          <div v-if="error && searched" class="mt-6 flex items-start gap-2.5 p-4 rounded-xl bg-rose-50 border border-rose-100 text-rose-600 text-sm font-medium">
+            <AlertCircle :size="18" class="shrink-0 mt-0.5" />
+            <p>{{ error }}</p>
+          </div>
+        </Transition>
+
+        <!-- Shipment Lookup Results -->
+        <Transition name="fade">
+          <div v-if="shipment && searched" class="mt-8 space-y-6 border-t border-surface-200/60 pt-6">
+            
+            <!-- Result Summary Header -->
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <p class="text-[10px] font-bold text-surface-400 uppercase tracking-widest">Mã vận đơn</p>
+                <h3 class="text-xl font-mono font-extrabold text-surface-900 dark:text-zinc-100 mt-0.5">{{ shipment.ma_van_don }}</h3>
+                <p class="text-[11px] text-surface-400 font-semibold font-mono mt-1 flex items-center gap-1">
+                  <Calendar :size="11" /> Ngày tạo: {{ new Date(shipment.thoi_gian_tao).toLocaleString('vi-VN') }}
+                </p>
+              </div>
+              <div class="self-start sm:self-auto">
+                <span class="inline-block text-xs font-bold px-3 py-1.5 rounded-xl uppercase shadow-sm" :class="TRANG_THAI_MAP[shipment.trang_thai]?.color">
+                  {{ TRANG_THAI_MAP[shipment.trang_thai]?.label || shipment.trang_thai }}
+                </span>
+              </div>
             </div>
-          </Transition>
 
-          <!-- Result -->
-          <Transition name="fade">
-            <div v-if="shipment && searched" class="mt-8">
-              <!-- Status Summary -->
-              <div class="border-t pt-6">
-                <div class="flex items-start justify-between mb-8">
-                  <div>
-                    <h3 class="text-lg font-semibold text-slate-900 mb-1">{{ shipment.ma_van_don }}</h3>
-                    <p class="text-sm text-slate-500">{{ new Date(shipment.thoi_gian_tao).toLocaleString('vi-VN') }}</p>
-                  </div>
+
+            <!-- Map View Area -->
+            <div v-if="currentLocationMap" class="space-y-3">
+              <div class="flex items-center gap-2 border-b border-surface-100 pb-2">
+                <MapPin :size="16" class="text-brand-600 dark:text-indigo-400" />
+                <h4 class="text-sm font-bold text-surface-800 font-display">Vị trí hiện tại của đơn hàng</h4>
+                <span class="ml-auto text-[10px] font-bold text-brand-600 bg-brand-50 border border-brand-100 px-2 py-0.5 rounded-lg">
+                  {{ currentLocationMap.label }}
+                </span>
+              </div>
+              
+              <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <!-- Map frame -->
+                <div class="md:col-span-2 relative bg-surface-100 rounded-2xl overflow-hidden aspect-video border border-surface-200 shadow-inner">
                   <div
-                    :class="[
-                      'px-4 py-2 rounded-full text-sm font-medium',
-                      TRANG_THAI_MAP[shipment.trang_thai]?.color || 'bg-slate-100 text-slate-700'
-                    ]"
+                    v-if="mapLoading"
+                    class="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-slate-200 animate-pulse z-10 pointer-events-none"
                   >
-                    {{ TRANG_THAI_MAP[shipment.trang_thai]?.label || shipment.trang_thai }}
+                    <MapPin :size="24" class="text-slate-400 animate-bounce" />
+                    <p class="text-xs font-semibold text-slate-400">Đang tải bản đồ bưu cục...</p>
+                  </div>
+                  
+                  <div id="tracking-map" class="w-full h-full"></div>
+                </div>
+
+                <!-- Map Info fields -->
+                <div class="flex flex-col justify-between gap-3">
+                  <div class="bg-surface-50 p-4 rounded-xl border border-surface-200/50 space-y-1">
+                    <p class="text-[10px] font-bold text-surface-400 uppercase tracking-wider">📍 Bưu cục cập nhật</p>
+                    <p class="text-xs font-bold text-surface-800 leading-relaxed">{{ currentLocationMap.address }}</p>
+                  </div>
+                  <div class="bg-surface-50 p-4 rounded-xl border border-surface-200/50 space-y-1">
+                    <p class="text-[10px] font-bold text-surface-400 uppercase tracking-wider">🕐 Thời gian cập nhật</p>
+                    <p class="text-xs font-bold text-surface-800">
+                      {{ new Date(currentLocationMap.timestamp).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) }} - {{ new Date(currentLocationMap.timestamp).toLocaleDateString('vi-VN') }}
+                    </p>
                   </div>
                 </div>
               </div>
+            </div>
 
-              <!-- Map Section -->
-              <div v-if="currentLocationMap" class="border-t pt-6">
-                <div class="flex items-center gap-2 mb-4">
-                  <MapPin :size="20" class="text-brand-600" />
-                  <h3 class="text-lg font-semibold text-slate-900">Vị trí hiện tại</h3>
-                  <!-- Label badge -->
-                  <span class="ml-auto text-xs text-slate-500 bg-slate-100 px-2.5 py-0.5 rounded-full font-medium">
-                    📍 {{ currentLocationMap.label }}
-                  </span>
-                </div>
-                <div class="space-y-3">
-                  <!-- Map image -->
-                  <div class="relative bg-slate-100 rounded-xl overflow-hidden aspect-video border border-slate-200">
-                    <!-- Loading skeleton -->
-                    <div
-                      v-if="mapLoading"
-                      class="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-slate-200 animate-pulse"
-                    >
-                      <MapPin :size="28" class="text-slate-400" />
-                      <p class="text-xs text-slate-400">Đang tải bản đồ...</p>
-                    </div>
-                    <!-- Map image -->
-                    <img
-                      v-else-if="staticMapUrl"
-                      :src="staticMapUrl"
-                      alt="Vị trí bưu cục"
-                      class="w-full h-full object-cover"
-                    />
-                    <!-- Fallback -->
-                    <div v-else class="absolute inset-0 flex flex-col items-center justify-center gap-2 text-slate-400">
-                      <MapPin :size="28" />
-                      <p class="text-sm">Chưa có dữ liệu bản đồ</p>
-                    </div>
+            <!-- Route Timeline History -->
+            <div v-if="timelineEvents.length > 0" class="space-y-4">
+              <h4 class="text-sm font-bold text-surface-800 font-display border-b border-surface-100 pb-2">Hành trình chi tiết</h4>
+              
+              <div class="space-y-0">
+                <div v-for="(event, idx) in timelineEvents" :key="'event-'+idx" class="flex gap-4 relative">
+                  <div class="flex flex-col items-center shrink-0">
+                    <div :class="[
+                      'w-3.5 h-3.5 rounded-full border-2 border-white z-10 relative mt-1.5 shadow-sm',
+                      idx === 0 ? 'bg-brand-500 ring-4 ring-brand-100 animate-pulse' : 'bg-slate-300'
+                    ]" />
+                    <div v-if="idx < timelineEvents.length - 1" class="absolute top-4 bottom-0 w-0.5 bg-slate-200" style="left: 0.38rem;" />
                   </div>
-
-                  <!-- Info grid -->
-                  <div class="grid grid-cols-2 gap-3">
-                    <div class="bg-slate-50 p-3 rounded-lg col-span-2 sm:col-span-1">
-                      <p class="text-xs text-slate-500 font-medium mb-1">📍 Địa chỉ</p>
-                      <p class="text-sm text-slate-900 font-medium leading-snug">{{ currentLocationMap.address }}</p>
-                    </div>
-                    <div class="bg-slate-50 p-3 rounded-lg">
-                      <p class="text-xs text-slate-500 font-medium mb-1">🕐 Cập nhật lúc</p>
-                      <p class="text-sm text-slate-900 font-medium">
-                        {{ new Date(currentLocationMap.timestamp).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) }}
+                  
+                  <div class="pb-6 w-full space-y-1">
+                    <div class="flex items-center justify-between gap-2">
+                      <p :class="['text-xs font-bold', idx === 0 ? 'text-brand-800 dark:text-zinc-200' : 'text-surface-800']">
+                        {{ event.ten_buu_cuc || 'Hệ thống tự động' }}
                       </p>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <!-- Timeline -->
-              <div v-if="shipment.lich_su_quet && shipment.lich_su_quet.length > 0" class="border-t pt-6">
-                <h3 class="text-lg font-semibold text-slate-900 mb-4">Lịch sử vận chuyển</h3>
-                <div class="space-y-4">
-                  <div v-for="(event, idx) in shipment.lich_su_quet" :key="idx" class="flex gap-4">
-                    <div class="flex flex-col items-center">
-                      <div class="w-3 h-3 rounded-full bg-brand-500 mt-1.5" />
-                      <div v-if="idx < shipment.lich_su_quet.length - 1" class="w-0.5 h-12 bg-brand-200 my-2" />
-                    </div>
-                    <div class="pb-4">
-                      <p class="text-sm font-medium text-slate-900">{{ event.ten_buu_cuc || 'Hệ thống' }}</p>
-                      <p class="text-sm text-slate-600">{{ event.quet_trang_thai }}</p>
-                      <p class="text-xs text-slate-400 mt-1">
+                      <p class="text-[10px] text-surface-400 font-mono font-semibold">
                         {{ new Date(event.thoi_gian_quet).toLocaleString('vi-VN') }}
                       </p>
-                      <p v-if="event.nv_ho_ten" class="text-xs text-slate-500">Người xử lý: {{ event.nv_ho_ten }}</p>
                     </div>
+                    
+                    <p :class="['text-xs font-semibold leading-relaxed', idx === 0 ? 'text-brand-700' : 'text-surface-500 dark:text-zinc-400']">
+                      {{ event.quet_trang_thai || event.trang_thai }}
+                    </p>
+                    
+                    <p v-if="event.nv_ho_ten" class="text-[10px] text-surface-400 font-bold uppercase tracking-wider">
+                      Nhân viên xử lý: {{ event.nv_ho_ten }}
+                    </p>
                   </div>
                 </div>
               </div>
             </div>
-          </Transition>
-        </div>
 
-        <!-- Back to Login -->
-        <div class="text-center mt-8">
-          <RouterLink to="/login" class="text-sm text-brand-600 hover:text-brand-700 font-medium">
-            ← Quay lại đăng nhập
-          </RouterLink>
-        </div>
+          </div>
+        </Transition>
+      </div>
+
+      <!-- Router Link back to Login page -->
+      <div class="text-center">
+        <RouterLink to="/login" class="inline-flex items-center gap-1.5 text-xs font-bold text-brand-600 hover:text-brand-700 transition-colors uppercase tracking-wider bg-white/50 border border-surface-200 px-4 py-2.5 rounded-xl shadow-sm hover:bg-white/80">
+          <ArrowLeft :size="13" /> Quay lại trang đăng nhập
+        </RouterLink>
       </div>
     </div>
   </div>
@@ -301,3 +426,4 @@ function handleKeyPress(e) {
   opacity: 0;
 }
 </style>
+

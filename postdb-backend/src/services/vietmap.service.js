@@ -282,18 +282,29 @@ class VietmapService {
   async calculateMatrix(origins, destinations) {
     try {
       if (!Array.isArray(origins) || !Array.isArray(destinations)) {
-        throw new Error('Origins và destinations phải là mảng');
+        throw new Error('Origins và destinations phải là mảng các tọa độ [lat, lng]');
       }
 
       if (!this.apiKey) {
         throw new Error('VIETMAP_API_KEY chưa được cấu hình');
       }
 
-      // Format: "lng1,lat1;lng2,lat2"
-      const originsStr = origins.map(([lat, lng]) => `${lng},${lat}`).join(';');
-      const destStr = destinations.map(([lat, lng]) => `${lng},${lat}`).join(';');
+      // Xây dựng mảng point
+      const points = [];
+      origins.forEach(([lat, lng]) => points.push(`${lat},${lng}`));
+      const originCount = points.length;
+      destinations.forEach(([lat, lng]) => points.push(`${lat},${lng}`));
 
-      const matrixUrl = `https://maps.vietmap.vn/api/matrix/v1?apikey=${this.apiKey}&sources=${originsStr}&targets=${destStr}`;
+      // Tính toán chỉ số (index) cho sources và destinations
+      const sourcesIndices = Array.from({ length: originCount }, (_, i) => i).join(';');
+      const destinationsIndices = Array.from({ length: destinations.length }, (_, i) => i + originCount).join(';');
+
+      let matrixUrl = `https://maps.vietmap.vn/api/matrix?api-version=1.1&apikey=${this.apiKey}&sources=${sourcesIndices}&destinations=${destinationsIndices}&annotation=distance`;
+      
+      points.forEach(p => {
+        matrixUrl += `&point=${p}`;
+      });
+
       const response = await this.client.get(matrixUrl);
       
       return {

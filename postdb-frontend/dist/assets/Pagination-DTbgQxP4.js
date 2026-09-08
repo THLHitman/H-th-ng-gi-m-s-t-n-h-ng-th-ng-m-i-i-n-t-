@@ -1,0 +1,6 @@
+import{c as r}from"./createLucideIcon-Bb3WcR5B.js";import{C as m}from"./refresh-cw-D1gqJpV9.js";import{o as g,c as b,a as s,i as o,t as a,b as i,d}from"./index-CLgrpsJf.js";/**
+ * @license lucide-vue-next v0.400.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */const x=r("ChevronLeftIcon",[["path",{d:"m15 18-6-6 6-6",key:"1wnfg3"}]]),f={class:"flex items-center justify-between px-4 py-3 border-t border-surface-100"},p={class:"text-sm text-slate-500"},u={class:"text-slate-700"},h={class:"flex items-center gap-1"},y=["disabled"],v={class:"px-3 py-1.5 text-sm text-slate-700 font-medium"},C=["disabled"],L={__name:"Pagination",props:{page:Number,totalPages:Number,total:Number},emits:["change"],setup(e,{emit:c}){const n=c;return(N,t)=>(g(),b("div",f,[s("span",p,[t[2]||(t[2]=o("Tổng ",-1)),s("b",u,a(e.total),1),t[3]||(t[3]=o(" bản ghi",-1))]),s("div",h,[s("button",{class:"btn-secondary !px-2.5 !py-1.5",disabled:e.page<=1,onClick:t[0]||(t[0]=l=>n("change",e.page-1))},[i(d(x),{size:16})],8,y),s("span",v,a(e.page)+" / "+a(e.totalPages),1),s("button",{class:"btn-secondary !px-2.5 !py-1.5",disabled:e.page>=e.totalPages,onClick:t[1]||(t[1]=l=>n("change",e.page+1))},[i(d(m),{size:16})],8,C)])]))}};export{L as _};

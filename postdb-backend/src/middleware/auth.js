@@ -17,10 +17,12 @@ const authenticate = async (req, res, next) => {
       `SELECT tk.tai_khoan_id, tk.username, tk.trang_thai,
               vt.ma_vai_tro, vt.ten_vai_tro,
               tk.nhan_vien_id, tk.khach_hang_id,
-              nv.nv_id, nv.buu_cuc_id, nv.ten_vi_tri_mo_ta, nv.ho_ten
+              nv.nv_id, nv.buu_cuc_id, nv.ho_ten,
+              kh.ho_ten AS ho_ten_kh
        FROM tai_khoan tk
        JOIN vai_tro vt ON tk.vai_tro_id = vt.vai_tro_id
        LEFT JOIN nhan_vien nv ON tk.nhan_vien_id = nv.nv_id
+       LEFT JOIN khach_hang kh ON tk.khach_hang_id = kh.kh_id
        WHERE tk.tai_khoan_id = ?`,
       [decoded.tai_khoan_id]
     );
@@ -29,7 +31,9 @@ const authenticate = async (req, res, next) => {
       return res.status(401).json({ success: false, message: 'Tài khoản không hợp lệ hoặc đã bị khóa' });
     }
 
-    req.user = rows[0];
+    const userData = rows[0];
+    userData.ho_ten = userData.ho_ten || userData.ho_ten_kh;
+    req.user = userData;
     next();
   } catch (err) {
     if (err.name === 'TokenExpiredError') {

@@ -25,7 +25,7 @@ const getDanhSachTaiKhoan = asyncHandler(async (req, res) => {
     `SELECT tk.tai_khoan_id, tk.username, tk.trang_thai,
             tk.ngay_tao, tk.lan_dang_nhap_cuoi,
             vt.ma_vai_tro, vt.ten_vai_tro,
-            nv.ma_nv, nv.ho_ten, nv.so_dien_thoai, nv.ten_vi_tri_mo_ta,
+            nv.ma_nv, nv.ho_ten, nv.so_dien_thoai,
             bc.ten_buu_cuc,
             kh.ma_kh, kh.ho_ten AS ho_ten_kh
      FROM tai_khoan tk
@@ -44,7 +44,7 @@ const getDanhSachTaiKhoan = asyncHandler(async (req, res) => {
 
 // POST /api/tai-khoan  (ADMIN only)
 const createTaiKhoan = asyncHandler(async (req, res) => {
-  const { username, password, vai_tro_id, nhan_vien_id, khach_hang_id, ho_ten, buu_cuc_id, so_dien_thoai, ten_vi_tri_mo_ta } = req.body;
+  const { username, password, vai_tro_id, nhan_vien_id, khach_hang_id, ho_ten, buu_cuc_id, so_dien_thoai } = req.body;
 
   if (!username || !password || !vai_tro_id) {
     return res.status(400).json({ success: false, message: 'Thiếu username, password hoặc vai_tro_id' });
@@ -80,29 +80,38 @@ const createTaiKhoan = asyncHandler(async (req, res) => {
 
   try {
     let finalNhanVienId = nhan_vien_id;
+    let finalKhachHangId = khach_hang_id;
     
     // If no nhan_vien_id provided and this is an employee role, create nhan_vien record
     if (!finalNhanVienId && isEmployee) {
       // Create nhan_vien record
       const [nvResult] = await pool.query(
-        `INSERT INTO nhan_vien (ma_nv, ho_ten, buu_cuc_id, vai_tro_id, so_dien_thoai, ten_vi_tri_mo_ta)
-         VALUES (?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO nhan_vien (ma_nv, ho_ten, buu_cuc_id, vai_tro_id, so_dien_thoai)
+         VALUES (?, ?, ?, ?, ?)`,
         [
           `NV_${Date.now()}`,
           ho_ten,
           buu_cuc_id || null,
           vai_tro_id,
-          so_dien_thoai || null,
-          ten_vi_tri_mo_ta || null
+          so_dien_thoai || null
         ]
       );
       finalNhanVienId = nvResult.insertId;
     }
 
+    if (!finalKhachHangId && !isEmployee) {
+      const [khResult] = await pool.query(
+        `INSERT INTO khach_hang (ma_kh, ho_ten, so_dien_thoai, loai_kh)
+         VALUES (?, ?, ?, 'ca_nhan')`,
+        [`KH_${Date.now()}`, ho_ten || username, so_dien_thoai || null]
+      );
+      finalKhachHangId = khResult.insertId;
+    }
+
     await pool.query(
       `INSERT INTO tai_khoan (username, password_hash, vai_tro_id, nhan_vien_id, khach_hang_id)
        VALUES (?,?,?,?,?)`,
-      [username, hash, vai_tro_id, finalNhanVienId || null, khach_hang_id || null]
+      [username, hash, vai_tro_id, finalNhanVienId || null, finalKhachHangId || null]
     );
 
     res.status(201).json({ 
@@ -112,7 +121,7 @@ const createTaiKhoan = asyncHandler(async (req, res) => {
         username,
         vai_tro_id,
         nhan_vien_id: finalNhanVienId || null,
-        khach_hang_id: khach_hang_id || null
+        khach_hang_id: finalKhachHangId || null
       }
     });
   } catch (err) {

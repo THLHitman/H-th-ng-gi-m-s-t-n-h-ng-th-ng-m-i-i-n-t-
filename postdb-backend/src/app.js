@@ -13,6 +13,7 @@ const quetMaRoutes    = require('./routes/quetMa');
 const taiKhoanRoutes  = require('./routes/taiKhoan');
 const danhMucRoutes   = require('./routes/danhMuc');
 const externalRoutes  = require('./routes/external');
+const dongGoiRoutes   = require('./routes/dongGoi');
 
 const app  = express();
 const PORT = process.env.PORT || 3000;
@@ -33,6 +34,11 @@ app.use('/api/quet-ma',    quetMaRoutes);
 app.use('/api/tai-khoan',  taiKhoanRoutes);
 app.use('/api/danh-muc',   danhMucRoutes);
 app.use('/api/external',   externalRoutes);
+app.use('/api/dong-goi',   dongGoiRoutes);
+
+// Phục vụ tĩnh thư mục uploads để tải ảnh/video minh chứng
+const path = require('path');
+app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
 
 // ─── Error handling ───────────────────────────────────────
 app.use(notFound);

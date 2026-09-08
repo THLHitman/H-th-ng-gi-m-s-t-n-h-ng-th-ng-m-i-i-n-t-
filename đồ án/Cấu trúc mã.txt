@@ -1,0 +1,17 @@
+Cấu trúc mã:
+Chia 19 chữ số thành các cụm được trộn lẫn:
+
+[R1] [S1] [P] [S2] [W] [S3] [R2]
+
+Trong đó:
+
+[R1] (3 số): Ngẫu nhiên (Random) để khởi đầu mã khác nhau.
+
+[S1, S2, S3] (7 số): Đây là mã tăng dần (Sequential) nhưng bị chia cắt ra.
+
+[P] (5 số): Mã xã.
+
+[W] (2 số): Mã kho.
+
+[R2] (2 số): Mã tỉnh.
+

@@ -5,7 +5,7 @@ import Pagination from '@/components/shared/Pagination.vue'
 import {
   Plus, Lock, Unlock, KeyRound, Search, RefreshCw,
   Shield, ChevronDown, Eye, EyeOff, X, Check,
-  UserCheck, AlertTriangle, Users, UserX
+  UserCheck, AlertTriangle, Users, UserX, AlertCircle, Info
 } from 'lucide-vue-next'
 
 // ── State ─────────────────────────────────────────────────
@@ -26,7 +26,7 @@ const createModal = ref(false)
 const showPass = ref(false)
 const createForm = reactive({ 
   username: '', password: '', vai_tro_id: '', nhan_vien_id: '', khach_hang_id: '',
-  ho_ten: '', so_dien_thoai: '', buu_cuc_id: '', ten_vi_tri_mo_ta: ''
+  ho_ten: '', so_dien_thoai: '', buu_cuc_id: ''
 })
 const createLoading = ref(false)
 const createError = ref('')
@@ -35,7 +35,7 @@ const buuCucList = ref([])
 function openCreate() {
   Object.assign(createForm, { 
     username: '', password: '', vai_tro_id: '', nhan_vien_id: '', khach_hang_id: '',
-    ho_ten: '', so_dien_thoai: '', buu_cuc_id: '', ten_vi_tri_mo_ta: ''
+    ho_ten: '', so_dien_thoai: '', buu_cuc_id: ''
   })
   createError.value = ''
   showPass.value = false
@@ -53,7 +53,6 @@ async function submitCreate() {
     return
   }
   
-  // Check if employee role requires full name and postal office
   const selectedRole = vaiTroList.value.find(v => v.vai_tro_id == createForm.vai_tro_id)
   const isEmployeeRole = selectedRole && ['ADMIN', 'QUAN_LY', 'KHO', 'SHIPPER'].includes(selectedRole.ma_vai_tro)
   
@@ -78,11 +77,9 @@ async function submitCreate() {
       khach_hang_id: createForm.khach_hang_id || null,
     }
     
-    // Add employee fields if provided
     if (createForm.ho_ten) payload.ho_ten = createForm.ho_ten
     if (createForm.so_dien_thoai) payload.so_dien_thoai = createForm.so_dien_thoai
     if (createForm.buu_cuc_id) payload.buu_cuc_id = parseInt(createForm.buu_cuc_id)
-    if (createForm.ten_vi_tri_mo_ta) payload.ten_vi_tri_mo_ta = createForm.ten_vi_tri_mo_ta
     
     await taiKhoanApi.create(payload)
     createModal.value = false
@@ -222,224 +219,320 @@ const stats = computed(() => ({
 
 // ── Style helpers ─────────────────────────────────────────
 const roleStyle = {
-  ADMIN:      { class: 'bg-red-100 text-red-700',        icon: '👑' },
-  QUAN_LY:    { class: 'bg-purple-100 text-purple-700',  icon: '📊' },
-  KHO:        { class: 'bg-blue-100 text-blue-700',      icon: '🏭' },
-  SHIPPER:    { class: 'bg-emerald-100 text-emerald-700',icon: '🛵' },
-  KHACH_HANG: { class: 'bg-gray-100 text-gray-600',      icon: '👤' },
+  ADMIN:      { class: 'bg-red-50 text-red-600 border border-red-100 dark:bg-red-500/10 dark:text-red-400 dark:border-red-500/25',        icon: '👑' },
+  QUAN_LY:    { class: 'bg-purple-50 text-purple-600 border border-purple-100 dark:bg-purple-500/10 dark:text-purple-400 dark:border-purple-500/25',  icon: '📊' },
+  KHO:        { class: 'bg-blue-50 text-blue-600 border border-blue-100 dark:bg-blue-500/10 dark:text-blue-400 dark:border-blue-500/25',      icon: '🏭' },
+  SHIPPER:    { class: 'bg-emerald-50 text-emerald-600 border border-emerald-100 dark:bg-emerald-500/10 dark:text-emerald-400 dark:border-emerald-500/25',icon: '🛵' },
+  KHACH_HANG: { class: 'bg-zinc-100 text-zinc-600 border border-zinc-200/40 dark:bg-zinc-800 dark:text-zinc-400 dark:border-zinc-700',      icon: '👤' },
 }
 const trangThaiStyle = {
-  active:  'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200',
-  locked:  'bg-red-50 text-red-600 ring-1 ring-red-200',
-  pending: 'bg-yellow-50 text-yellow-700 ring-1 ring-yellow-200',
+  active:  'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-600/20 dark:bg-emerald-500/10 dark:text-emerald-400 dark:ring-emerald-500/25',
+  locked:  'bg-rose-50 text-rose-700 ring-1 ring-rose-600/20 dark:bg-rose-500/10 dark:text-rose-400 dark:ring-rose-500/25',
+  pending: 'bg-amber-50 text-amber-700 ring-1 ring-amber-600/20 dark:bg-amber-500/10 dark:text-amber-400 dark:ring-amber-500/25',
 }
 
 onMounted(async () => {
   fetchList()
-  const [r1, r2, r3] = await Promise.all([
-    taiKhoanApi.vaiTroList(),
-    danhMucApi.nhanVien({}),
-    danhMucApi.buuCuc({}),
-  ])
-  vaiTroList.value  = r1.data.data
-  nhanVienList.value = r2.data.data
-  buuCucList.value = r3.data.data || []
+
+  try {
+    const r1 = await taiKhoanApi.vaiTroList()
+    vaiTroList.value = r1.data.data || []
+  } catch (e) {
+    console.error('Lỗi tải danh sách vai trò:', e)
+  }
+
+  try {
+    const r2 = await danhMucApi.nhanVien({})
+    nhanVienList.value = r2.data.data || []
+  } catch (e) {
+    console.error('Lỗi tải danh sách nhân viên:', e)
+  }
+
+  try {
+    const r3 = await danhMucApi.buuCuc({})
+    buuCucList.value = r3.data.data || []
+  } catch (e) {
+    console.error('Lỗi tải danh sách bưu cục:', e)
+  }
 })
 </script>
 
 <template>
-  <div class="animate-fade-in">
+  <div class="animate-fade-in space-y-6">
 
-    <!-- Toast -->
+    <!-- Toast message overlay -->
     <Teleport to="body">
       <Transition name="fade">
         <div v-if="toast.show"
-          class="fixed bottom-6 right-6 z-[100] flex items-center gap-2.5 px-4 py-3 rounded-2xl shadow-xl text-sm font-medium"
-          :class="toast.type === 'success' ? 'bg-emerald-600 text-white' : 'bg-red-500 text-white'">
-          <Check v-if="toast.type === 'success'" :size="15" />
-          <AlertTriangle v-else :size="15" />
+          class="fixed bottom-6 right-6 z-[100] flex items-center gap-2.5 px-4.5 py-3 rounded-2xl shadow-xl text-xs font-bold border"
+          :class="toast.type === 'success' ? 'bg-emerald-600 border-emerald-700 text-white' : 'bg-rose-600 border-rose-700 text-white'">
+          <Check v-if="toast.type === 'success'" :size="14" />
+          <AlertTriangle v-else :size="14" />
           {{ toast.text }}
         </div>
       </Transition>
     </Teleport>
 
-    <!-- Header -->
+    <!-- Header layout -->
     <div class="page-header">
       <div>
-        <h1 class="page-title">Quản lý tài khoản</h1>
-        <p class="text-sm text-slate-500 mt-0.5">Tạo tài khoản, phân quyền và quản lý truy cập hệ thống</p>
+        <h1 class="page-title">Quản trị người dùng & phân quyền</h1>
+        <p class="text-sm text-surface-500 mt-1 font-semibold">Tạo tài khoản, điều chỉnh vai trò và kiểm soát trạng thái hoạt động</p>
       </div>
-      <button @click="openCreate" class="btn-primary">
-        <Plus :size="16" /> Tạo tài khoản
+      <button @click="openCreate" class="btn-primary flex items-center gap-1.5 shadow-md shadow-brand-100">
+        <Plus :size="16" />
+        <span>Thêm tài khoản</span>
       </button>
     </div>
 
-    <!-- Stat cards -->
-    <div class="grid grid-cols-3 gap-3 mb-4">
-      <div class="card p-4 flex items-center gap-3">
-        <div class="w-9 h-9 rounded-xl bg-brand-100 flex items-center justify-center">
-          <Users :size="18" class="text-brand-600" />
+    <!-- Stats cards grid -->
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div class="card p-4.5 flex items-center gap-4">
+        <div class="w-11 h-11 rounded-2xl bg-brand-50 border border-brand-100 flex items-center justify-center shrink-0">
+          <Users :size="20" class="text-brand-600" />
         </div>
         <div>
-          <p class="text-2xl font-bold font-display text-slate-800">{{ stats.total }}</p>
-          <p class="text-xs text-slate-400">Tổng tài khoản</p>
+          <p class="text-xl font-extrabold text-surface-900 dark:text-zinc-100 leading-none">{{ stats.total }}</p>
+          <p class="text-[10px] font-bold text-surface-400 dark:text-surface-400 uppercase tracking-wider mt-1.5">Tổng số tài khoản</p>
         </div>
       </div>
-      <div class="card p-4 flex items-center gap-3">
-        <div class="w-9 h-9 rounded-xl bg-emerald-100 flex items-center justify-center">
-          <UserCheck :size="18" class="text-emerald-600" />
+      
+      <div class="card p-4.5 flex items-center gap-4">
+        <div class="w-11 h-11 rounded-2xl bg-emerald-50 border border-emerald-100 flex items-center justify-center shrink-0">
+          <UserCheck :size="20" class="text-emerald-600" />
         </div>
         <div>
-          <p class="text-2xl font-bold font-display text-slate-800">{{ stats.active }}</p>
-          <p class="text-xs text-slate-400">Hoạt động</p>
+          <p class="text-xl font-extrabold text-surface-900 dark:text-zinc-100 leading-none">{{ stats.active }}</p>
+          <p class="text-[10px] font-bold text-surface-400 dark:text-surface-400 uppercase tracking-wider mt-1.5">Hoạt động bình thường</p>
         </div>
       </div>
-      <div class="card p-4 flex items-center gap-3">
-        <div class="w-9 h-9 rounded-xl bg-red-100 flex items-center justify-center">
-          <UserX :size="18" class="text-red-500" />
+      
+      <div class="card p-4.5 flex items-center gap-4">
+        <div class="w-11 h-11 rounded-2xl bg-rose-50 border border-rose-100 flex items-center justify-center shrink-0">
+          <UserX :size="20" class="text-rose-600" />
         </div>
         <div>
-          <p class="text-2xl font-bold font-display text-slate-800">{{ stats.locked }}</p>
-          <p class="text-xs text-slate-400">Đã khoá</p>
+          <p class="text-xl font-extrabold text-surface-900 dark:text-zinc-100 leading-none">{{ stats.locked }}</p>
+          <p class="text-[10px] font-bold text-surface-400 dark:text-surface-400 uppercase tracking-wider mt-1.5">Tài khoản đang khóa</p>
         </div>
       </div>
     </div>
 
-    <!-- Filters -->
-    <div class="card p-4 mb-4 flex flex-wrap gap-3 items-center">
-      <div class="relative flex-1 min-w-[200px]">
-        <Search :size="15" class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+    <!-- Filters block -->
+    <div class="card p-4 flex flex-col md:flex-row gap-3.5 items-stretch md:items-center">
+      <div class="relative flex-1">
+        <Search :size="15" class="absolute left-3.5 top-1/2 -translate-y-1/2 text-surface-400" />
         <input v-model="filters.keyword" @input="onSearch"
-          class="input-base !pl-9" placeholder="Tìm username, họ tên..." />
+          class="input-base !pl-10 text-xs font-semibold" placeholder="Tìm theo username hoặc họ tên..." />
       </div>
-      <select v-model="filters.ma_vai_tro" @change="state.page=1; fetchList()" class="input-base !w-auto">
-        <option value="">Tất cả vai trò</option>
-        <option v-for="v in vaiTroList" :key="v.vai_tro_id" :value="v.ma_vai_tro">{{ v.ten_vai_tro }}</option>
-      </select>
-      <select v-model="filters.trang_thai" @change="state.page=1; fetchList()" class="input-base !w-auto">
-        <option value="">Tất cả trạng thái</option>
-        <option value="active">Hoạt động</option>
-        <option value="locked">Đã khoá</option>
-        <option value="pending">Chờ kích hoạt</option>
-      </select>
-      <button @click="fetchList" class="btn-secondary !px-3">
-        <RefreshCw :size="15" :class="{ 'animate-spin': state.loading }" />
-      </button>
+      
+      <div class="flex flex-wrap gap-2 items-center">
+        <select v-model="filters.ma_vai_tro" @change="state.page=1; fetchList()" class="input-base text-xs font-semibold !w-auto">
+          <option value="">Tất cả vai trò</option>
+          <option v-for="v in vaiTroList" :key="v.vai_tro_id" :value="v.ma_vai_tro">{{ v.ten_vai_tro }}</option>
+        </select>
+        
+        <select v-model="filters.trang_thai" @change="state.page=1; fetchList()" class="input-base text-xs font-semibold !w-auto">
+          <option value="">Tất cả trạng thái</option>
+          <option value="active">Đang hoạt động</option>
+          <option value="locked">Bị khoá</option>
+          <option value="pending">Chờ kích hoạt</option>
+        </select>
+        
+        <button @click="fetchList" class="btn-secondary !p-2.5 shrink-0" title="Tải lại">
+          <RefreshCw :size="14" :class="{ 'animate-spin': state.loading }" />
+        </button>
+      </div>
     </div>
 
-    <!-- Table -->
-    <div class="card overflow-hidden">
-      <div v-if="state.loading" class="flex justify-center py-16">
-        <div class="w-6 h-6 border-2 border-brand-300 border-t-brand-600 rounded-full animate-spin" />
+    <!-- Table block -->
+    <div class="card overflow-hidden border border-surface-200/60 shadow-sm">
+      <div v-if="state.loading" class="flex justify-center py-20 bg-white">
+        <div class="w-7 h-7 border-2 border-brand-300 border-t-brand-600 rounded-full animate-spin" />
       </div>
 
-      <template v-else>
-        <div v-if="!state.list.length" class="flex flex-col items-center justify-center py-16 text-slate-400">
-          <Users :size="40" class="mb-3 opacity-20" />
-          <p class="text-sm">Không tìm thấy tài khoản nào</p>
+      <div v-else>
+        <div v-if="!state.list.length" class="flex flex-col items-center justify-center py-20 text-surface-400 bg-white">
+          <Users :size="36" class="mb-3 opacity-20 text-brand-500" />
+          <p class="text-xs font-bold text-surface-700">Không tìm thấy tài khoản tương ứng</p>
+          <p class="text-[11px] text-surface-400 font-semibold mt-1">Vui lòng thử lại với từ khóa khác</p>
         </div>
 
-        <table v-else class="table-base">
-          <thead>
-            <tr>
-              <th>Tài khoản</th>
-              <th>Họ tên</th>
-              <th>Vai trò</th>
-              <th>Bưu cục / Tuyến</th>
-              <th>Trạng thái</th>
-              <th>Đăng nhập cuối</th>
-              <th class="text-right pr-4">Thao tác</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="tk in state.list" :key="tk.tai_khoan_id">
+        <div v-else class="overflow-x-auto">
+          <!-- Desktop View -->
+          <table class="table-base hidden md:table">
+            <thead>
+              <tr>
+                <th class="!pl-5">Tài khoản đăng nhập</th>
+                <th>Họ & tên liên kết</th>
+                <th>Phân vai trò</th>
+                <th>Chi nhánh bưu cục</th>
+                <th>Trạng thái</th>
+                <th>Lần đăng nhập cuối</th>
+                <th class="text-right pr-5">Thao tác quản trị</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="tk in state.list" :key="tk.tai_khoan_id" class="group">
+                <td class="!pl-5">
+                  <div class="flex items-center gap-3">
+                    <div class="w-8 h-8 rounded-xl flex items-center justify-center text-xs shrink-0 border"
+                      :class="(roleStyle[tk.ma_vai_tro] || roleStyle.KHACH_HANG).class">
+                      {{ (roleStyle[tk.ma_vai_tro] || roleStyle.KHACH_HANG).icon }}
+                    </div>
+                    <div>
+                      <p class="font-mono font-bold text-surface-800 dark:text-zinc-200 text-xs tracking-wider">@{{ tk.username }}</p>
+                      <p class="text-[9px] text-surface-400 font-bold font-mono">ID: #{{ tk.tai_khoan_id }}</p>
+                    </div>
+                  </div>
+                </td>
 
-              <td>
+                <td>
+                  <p class="text-surface-800 dark:text-zinc-200 font-bold text-xs">{{ tk.ho_ten || tk.ho_ten_kh || '—' }}</p>
+                  <p v-if="tk.so_dien_thoai" class="text-[10px] text-surface-400 font-semibold font-mono mt-0.5">{{ tk.so_dien_thoai }}</p>
+                </td>
+
+                <td>
+                  <button @click="openRoleModal(tk)"
+                    class="flex items-center gap-1 px-2.5 py-1 rounded-xl text-[10px] font-bold border transition-all hover:shadow-sm"
+                    :class="(roleStyle[tk.ma_vai_tro] || roleStyle.KHACH_HANG).class"
+                    title="Đổi vai trò">
+                    {{ tk.ten_vai_tro }}
+                    <ChevronDown :size="10" class="opacity-60" />
+                  </button>
+                </td>
+
+                <td>
+                  <p class="text-xs text-surface-500 dark:text-zinc-400 font-semibold">{{ tk.ten_buu_cuc || '—' }}</p>
+                </td>
+
+                <td>
+                  <span class="badge-trang-thai !text-[10px] !px-2.5 !py-0.5 rounded-lg" :class="trangThaiStyle[tk.trang_thai] || ''">
+                    <span class="w-1.5 h-1.5 rounded-full bg-current" />
+                    {{ { active: 'Hoạt động', locked: 'Đã khoá', pending: 'Chờ duyệt' }[tk.trang_thai] || tk.trang_thai }}
+                  </span>
+                </td>
+
+                <td class="text-[10px] text-surface-400 font-semibold font-mono">
+                  {{ tk.lan_dang_nhap_cuoi
+                      ? new Date(tk.lan_dang_nhap_cuoi).toLocaleString('vi-VN')
+                      : 'Chưa đăng nhập' }}
+                </td>
+
+                <td>
+                  <div class="flex items-center justify-end gap-1 pr-2">
+                    <!-- Khoá / Mở khoá -->
+                    <button @click="toggleLock(tk)" :disabled="lockLoading === tk.tai_khoan_id"
+                      class="flex items-center gap-1 p-2 rounded-xl text-xs font-bold transition-all text-surface-500 hover:bg-surface-200"
+                      :class="tk.trang_thai === 'active' ? 'hover:!text-rose-600' : 'hover:!text-emerald-600'"
+                      title="Khóa/Kích hoạt">
+                      <div v-if="lockLoading === tk.tai_khoan_id" class="w-3.5 h-3.5 border border-current border-t-transparent rounded-full animate-spin" />
+                      <Lock v-else-if="tk.trang_thai === 'active'" :size="14" />
+                      <Unlock v-else :size="14" />
+                    </button>
+
+                    <!-- Reset pass -->
+                    <button @click="openResetModal(tk)"
+                      class="flex items-center gap-1 p-2 rounded-xl text-xs font-bold text-surface-500 hover:bg-surface-200 hover:text-brand-600 transition-all"
+                      title="Đặt lại mật khẩu">
+                      <KeyRound :size="14" />
+                    </button>
+
+                    <!-- Xóa -->
+                    <button @click="openDeleteModal(tk)"
+                      class="flex items-center gap-1 p-2 rounded-xl text-xs font-bold text-surface-500 hover:bg-rose-50 hover:text-rose-600 transition-all"
+                      title="Xóa tài khoản">
+                      <X :size="14" />
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+
+          <!-- Mobile View -->
+          <div class="md:hidden divide-y divide-surface-100 bg-white">
+            <div
+              v-for="tk in state.list"
+              :key="tk.tai_khoan_id"
+              class="p-4 space-y-3"
+            >
+              <div class="flex items-center justify-between">
                 <div class="flex items-center gap-2">
-                  <div class="w-7 h-7 rounded-lg flex items-center justify-center text-sm"
+                  <div class="w-8 h-8 rounded-xl flex items-center justify-center text-xs shrink-0 border"
                     :class="(roleStyle[tk.ma_vai_tro] || roleStyle.KHACH_HANG).class">
                     {{ (roleStyle[tk.ma_vai_tro] || roleStyle.KHACH_HANG).icon }}
                   </div>
                   <div>
-                    <p class="font-mono font-semibold text-slate-800 text-sm">{{ tk.username }}</p>
-                    <p class="text-[10px] text-slate-400 font-mono">#{{ tk.tai_khoan_id }}</p>
+                    <p class="font-mono font-bold text-surface-800 text-xs tracking-wider">@{{ tk.username }}</p>
+                    <p class="text-[9px] text-surface-400 font-bold font-mono">ID: #{{ tk.tai_khoan_id }}</p>
                   </div>
                 </div>
-              </td>
-
-              <td>
-                <p class="text-slate-700 font-medium">{{ tk.ho_ten || tk.ho_ten_kh || '—' }}</p>
-                <p v-if="tk.so_dien_thoai" class="text-xs text-slate-400">{{ tk.so_dien_thoai }}</p>
-              </td>
-
-              <td>
-                <!-- Click badge để mở modal phân quyền -->
-                <button @click="openRoleModal(tk)"
-                  class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium ring-1 transition-all hover:opacity-80"
-                  :class="(roleStyle[tk.ma_vai_tro] || roleStyle.KHACH_HANG).class"
-                  title="Click để đổi vai trò">
-                  {{ tk.ten_vai_tro }}
-                  <ChevronDown :size="11" class="opacity-60" />
-                </button>
-              </td>
-
-              <td>
-                <p class="text-sm text-slate-600">{{ tk.ten_buu_cuc || '—' }}</p>
-                <p v-if="tk.ten_vi_tri_mo_ta" class="text-xs text-slate-400">{{ tk.ten_vi_tri_mo_ta }}</p>
-              </td>
-
-              <td>
-                <span class="badge-trang-thai" :class="trangThaiStyle[tk.trang_thai] || ''">
-                  <span class="w-1.5 h-1.5 rounded-full bg-current" />
+                
+                <span class="badge-trang-thai !text-[9px] !px-2.5 !py-0.5 rounded-lg" :class="trangThaiStyle[tk.trang_thai] || ''">
                   {{ { active: 'Hoạt động', locked: 'Đã khoá', pending: 'Chờ duyệt' }[tk.trang_thai] || tk.trang_thai }}
                 </span>
-              </td>
-
-              <td class="text-xs text-slate-400">
-                {{ tk.lan_dang_nhap_cuoi
-                    ? new Date(tk.lan_dang_nhap_cuoi).toLocaleString('vi-VN')
-                    : 'Chưa đăng nhập' }}
-              </td>
-
-              <td>
-                <div class="flex items-center justify-end gap-1 pr-1">
-                  <!-- Khoá / Mở khoá -->
-                  <button @click="toggleLock(tk)" :disabled="lockLoading === tk.tai_khoan_id"
-                    class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all"
-                    :class="tk.trang_thai === 'active'
-                      ? 'text-slate-500 hover:bg-red-50 hover:text-red-600'
-                      : 'text-slate-500 hover:bg-emerald-50 hover:text-emerald-600'">
-                    <div v-if="lockLoading === tk.tai_khoan_id" class="w-3.5 h-3.5 border border-current border-t-transparent rounded-full animate-spin" />
-                    <Lock   v-else-if="tk.trang_thai === 'active'" :size="14" />
-                    <Unlock v-else :size="14" />
-                    <span class="hidden xl:inline">{{ tk.trang_thai === 'active' ? 'Khoá' : 'Mở khoá' }}</span>
-                  </button>
-
-                  <!-- Phân quyền -->
+              </div>
+              
+              <div class="text-xs space-y-1.5 bg-surface-50 p-2.5 rounded-xl border border-surface-200/50">
+                <div class="flex justify-between">
+                  <span class="text-surface-400 font-medium">Họ & tên:</span>
+                  <span class="font-bold text-surface-700">{{ tk.ho_ten || tk.ho_ten_kh || '—' }}</span>
+                </div>
+                <div v-if="tk.so_dien_thoai" class="flex justify-between">
+                  <span class="text-surface-400 font-medium">SĐT:</span>
+                  <span class="font-mono font-bold text-surface-700">{{ tk.so_dien_thoai }}</span>
+                </div>
+                <div class="flex justify-between">
+                  <span class="text-surface-400 font-medium">Bưu cục:</span>
+                  <span class="font-bold text-surface-700 dark:text-zinc-300">{{ tk.ten_buu_cuc || '—' }}</span>
+                </div>
+                <div class="flex justify-between items-center">
+                  <span class="text-surface-400 font-medium">Vai trò:</span>
                   <button @click="openRoleModal(tk)"
-                    class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-500 hover:bg-purple-50 hover:text-purple-600 transition-all">
-                    <Shield :size="14" />
-                    <span class="hidden xl:inline">Phân quyền</span>
-                  </button>
-
-                  <!-- Reset pass -->
-                  <button @click="openResetModal(tk)"
-                    class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-500 hover:bg-brand-50 hover:text-brand-600 transition-all">
-                    <KeyRound :size="14" />
-                    <span class="hidden xl:inline">Reset pass</span>
-                  </button>
-
-                  <!-- Xóa -->
-                  <button @click="openDeleteModal(tk)"
-                    class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-500 hover:bg-red-50 hover:text-red-600 transition-all">
-                    <X :size="14" />
-                    <span class="hidden xl:inline">Xóa</span>
+                    class="flex items-center gap-1 px-2 py-0.5 rounded-lg text-[9px] font-bold border transition-all"
+                    :class="(roleStyle[tk.ma_vai_tro] || roleStyle.KHACH_HANG).class"
+                    title="Đổi vai trò">
+                    {{ tk.ten_vai_tro }}
+                    <ChevronDown :size="8" class="opacity-60" />
                   </button>
                 </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+              </div>
+              
+              <!-- Actions -->
+              <div class="flex items-center justify-end gap-1.5 pt-1.5 border-t border-dashed border-surface-200">
+                <!-- Khoá / Mở khoá -->
+                <button @click="toggleLock(tk)" :disabled="lockLoading === tk.tai_khoan_id"
+                  class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all text-surface-600 border border-surface-200 bg-surface-50 active:bg-surface-100"
+                  :class="tk.trang_thai === 'active' ? 'hover:text-rose-600' : 'hover:text-emerald-600'"
+                  title="Khóa/Kích hoạt">
+                  <div v-if="lockLoading === tk.tai_khoan_id" class="w-3.5 h-3.5 border border-current border-t-transparent rounded-full animate-spin" />
+                  <template v-else>
+                    <Lock v-if="tk.trang_thai === 'active'" :size="13" />
+                    <Unlock v-else :size="13" />
+                    <span>{{ tk.trang_thai === 'active' ? 'Khóa' : 'Mở' }}</span>
+                  </template>
+                </button>
+
+                <!-- Reset pass -->
+                <button @click="openResetModal(tk)"
+                  class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-surface-600 border border-surface-200 bg-surface-50 active:bg-surface-100 hover:text-brand-600 transition-all"
+                  title="Đặt lại mật khẩu">
+                  <KeyRound :size="13" />
+                  <span>Reset</span>
+                </button>
+
+                <!-- Xóa -->
+                <button @click="openDeleteModal(tk)"
+                  class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-rose-600 border border-rose-100 bg-rose-50 active:bg-rose-100 dark:bg-rose-500/10 dark:text-rose-400 dark:border-rose-500/25 transition-all"
+                  title="Xóa tài khoản">
+                  <X :size="13" />
+                  <span>Xóa</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
 
         <Pagination
           :page="state.page"
@@ -447,71 +540,79 @@ onMounted(async () => {
           :total="state.total"
           @change="p => { state.page = p; fetchList() }"
         />
-      </template>
+      </div>
     </div>
 
     <!-- ════ Modal: Tạo tài khoản ════ -->
     <Teleport to="body">
       <Transition name="fade">
-        <div v-if="createModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm" @click.self="createModal = false">
-          <div class="card p-0 w-full max-w-lg animate-slide-up overflow-hidden">
-            <div class="flex items-center justify-between px-6 py-4 border-b border-surface-100">
-              <h2 class="text-lg font-semibold font-display">Tạo tài khoản mới</h2>
-              <button @click="createModal = false" class="p-1.5 rounded-lg hover:bg-surface-100 text-slate-400"><X :size="18" /></button>
+        <div v-if="createModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-md" @click.self="createModal = false">
+          <div class="card p-0 w-full max-w-lg animate-slide-up overflow-hidden border border-surface-200 shadow-2xl">
+            <div class="flex items-center justify-between px-6 py-4.5 border-b border-surface-200 bg-surface-50/50">
+              <h2 class="text-sm font-bold uppercase tracking-wider text-surface-800">Tạo tài khoản mới</h2>
+              <button @click="createModal = false" class="p-1.5 rounded-lg hover:bg-surface-200 text-surface-400 transition-colors"><X :size="16" /></button>
             </div>
-            <div class="px-6 py-5 space-y-4">
+            
+            <div class="px-6 py-5 space-y-4 max-h-[70vh] overflow-y-auto">
               <Transition name="fade">
-                <div v-if="createError" class="flex items-center gap-2 p-3 rounded-xl bg-red-50 border border-red-100 text-red-600 text-sm">
-                  <AlertTriangle :size="15" class="shrink-0" /> {{ createError }}
+                <div v-if="createError" class="flex items-center gap-2 p-3.5 rounded-xl bg-rose-50 border border-rose-100 text-rose-800 text-xs font-semibold">
+                  <AlertTriangle :size="14" class="shrink-0" /> {{ createError }}
                 </div>
               </Transition>
 
-              <div class="grid grid-cols-2 gap-3">
-                <div>
-                  <label class="block text-sm font-medium text-slate-700 mb-1.5">Username <span class="text-red-500">*</span></label>
-                  <input v-model="createForm.username" class="input-base font-mono" placeholder="ten.dangnhap" autocomplete="off" />
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div class="space-y-1">
+                  <label class="block text-xs font-bold text-surface-500 uppercase tracking-wider">Username *</label>
+                  <input v-model="createForm.username" class="input-base text-xs font-bold font-mono tracking-wider" placeholder="VD: nguyen.van" autocomplete="off" />
                 </div>
-                <div>
-                  <label class="block text-sm font-medium text-slate-700 mb-1.5">Mật khẩu <span class="text-red-500">*</span></label>
+                
+                <div class="space-y-1">
+                  <label class="block text-xs font-bold text-surface-500 uppercase tracking-wider">Mật khẩu khởi tạo *</label>
                   <div class="relative">
-                    <input v-model="createForm.password" :type="showPass ? 'text' : 'password'" class="input-base pr-9" placeholder="Tối thiểu 6 ký tự" />
-                    <button type="button" @click="showPass = !showPass" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
+                    <input v-model="createForm.password" :type="showPass ? 'text' : 'password'" class="input-base text-xs font-semibold pr-10" placeholder="Tối thiểu 6 ký tự" />
+                    <button type="button" @click="showPass = !showPass" class="absolute right-3 top-1/2 -translate-y-1/2 text-surface-400 hover:text-surface-500">
                       <Eye v-if="!showPass" :size="15" /><EyeOff v-else :size="15" />
                     </button>
                   </div>
                 </div>
               </div>
 
-              <div>
-                <label class="block text-sm font-medium text-slate-700 mb-2">Vai trò <span class="text-red-500">*</span></label>
-                <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              <div class="space-y-1.5">
+                <label class="block text-xs font-bold text-surface-500 uppercase tracking-wider">Chọn vai trò hệ thống *</label>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   <label v-for="vt in vaiTroList" :key="vt.vai_tro_id"
-                    class="flex items-center gap-2 p-2.5 rounded-xl border cursor-pointer text-sm transition-all"
+                    class="flex items-center gap-2.5 p-3 rounded-xl border-2 cursor-pointer text-xs transition-all relative"
                     :class="createForm.vai_tro_id == vt.vai_tro_id
-                      ? 'border-brand-400 bg-brand-50 ring-1 ring-brand-300'
-                      : 'border-surface-200 hover:border-surface-300 hover:bg-surface-50'">
+                      ? 'border-brand-500 bg-brand-50/50 font-bold'
+                      : 'border-surface-200 hover:border-surface-300 hover:bg-surface-50/50'">
                     <input type="radio" v-model="createForm.vai_tro_id" :value="vt.vai_tro_id" class="sr-only" />
-                    <span class="text-base">{{ (roleStyle[vt.ma_vai_tro] || roleStyle.KHACH_HANG).icon }}</span>
-                    <span class="font-medium text-slate-700 text-xs leading-tight">{{ vt.ten_vai_tro }}</span>
-                    <Check v-if="createForm.vai_tro_id == vt.vai_tro_id" :size="13" class="ml-auto text-brand-600 shrink-0" />
+                    <span class="text-base shrink-0">{{ (roleStyle[vt.ma_vai_tro] || roleStyle.KHACH_HANG).icon }}</span>
+                    <span class="font-bold text-surface-700 text-[11px] leading-tight">{{ vt.ten_vai_tro }}</span>
+                    <Check v-if="createForm.vai_tro_id == vt.vai_tro_id" :size="12" class="ml-auto text-brand-600 shrink-0" />
                   </label>
                 </div>
               </div>
 
-              <!-- Employee fields: show when non-customer role is selected -->
-              <div v-if="createForm.vai_tro_id && vaiTroList.find(v => v.vai_tro_id == createForm.vai_tro_id)?.ma_vai_tro !== 'KHACH_HANG'" class="space-y-3 p-3 bg-slate-50 rounded-lg border border-slate-200">
-                <div>
-                  <label class="block text-sm font-medium text-slate-700 mb-1.5">Họ tên nhân viên <span class="text-red-500">*</span></label>
-                  <input v-model="createForm.ho_ten" class="input-base" placeholder="VD: Nguyễn Văn A" />
+              <!-- Employee fields block -->
+              <div v-if="createForm.vai_tro_id && vaiTroList.find(v => v.vai_tro_id == createForm.vai_tro_id)?.ma_vai_tro !== 'KHACH_HANG'" class="space-y-3.5 p-4 bg-brand-50/30 rounded-2xl border border-brand-100/50">
+                <p class="text-[10px] font-bold text-brand-700 uppercase tracking-widest flex items-center gap-1">
+                  <Info :size="12" /> Thiết lập hồ sơ nhân sự
+                </p>
+                
+                <div class="space-y-1">
+                  <label class="block text-xs font-bold text-surface-500 uppercase tracking-wider">Họ tên nhân viên *</label>
+                  <input v-model="createForm.ho_ten" class="input-base text-xs font-semibold" placeholder="VD: Nguyễn Văn A" />
                 </div>
-                <div class="grid grid-cols-2 gap-3">
-                  <div>
-                    <label class="block text-sm font-medium text-slate-700 mb-1.5">Số điện thoại</label>
-                    <input v-model="createForm.so_dien_thoai" type="tel" class="input-base" placeholder="0901234567" />
+                
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div class="space-y-1">
+                    <label class="block text-xs font-bold text-surface-500 uppercase tracking-wider">Số điện thoại</label>
+                    <input v-model="createForm.so_dien_thoai" type="tel" class="input-base text-xs font-semibold" placeholder="0901234567" />
                   </div>
-                  <div>
-                    <label class="block text-sm font-medium text-slate-700 mb-1.5">Bưu cục phụ trách <span class="text-red-500">*</span></label>
-                    <select v-model="createForm.buu_cuc_id" class="input-base">
+                  
+                  <div class="space-y-1">
+                    <label class="block text-xs font-bold text-surface-500 uppercase tracking-wider">Bưu cục phụ trách *</label>
+                    <select v-model="createForm.buu_cuc_id" class="input-base text-xs font-semibold">
                       <option value="">— Chọn bưu cục —</option>
                       <option v-for="bc in buuCucList" :key="bc.buu_cuc_id" :value="bc.buu_cuc_id">
                         {{ bc.ten_buu_cuc }}
@@ -519,32 +620,31 @@ onMounted(async () => {
                     </select>
                   </div>
                 </div>
-                <div>
-                  <label class="block text-sm font-medium text-slate-700 mb-1.5">Mô tả vị trí (tuyến, khu vực)</label>
-                  <input v-model="createForm.ten_vi_tri_mo_ta" class="input-base" placeholder="VD: Tuyến Trúc Bạch - Ba Đình" />
-                </div>
               </div>
 
-              <div class="grid grid-cols-2 gap-3">
-                <div>
-                  <label class="block text-sm font-medium text-slate-700 mb-1.5">Liên kết nhân viên (cũ)</label>
-                  <select v-model="createForm.nhan_vien_id" class="input-base text-xs">
+              <!-- Link references mapping -->
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-3 border-t border-surface-200/50">
+                <div class="space-y-1">
+                  <label class="block text-xs font-bold text-surface-500 uppercase tracking-wider">Mã nhân sự liên kết (nếu có)</label>
+                  <select v-model="createForm.nhan_vien_id" class="input-base text-xs font-semibold">
                     <option value="">— Không liên kết —</option>
                     <option v-for="nv in nhanVienList" :key="nv.nv_id" :value="nv.nv_id">{{ nv.ma_nv }} — {{ nv.ho_ten }}</option>
                   </select>
                 </div>
-                <div>
-                  <label class="block text-sm font-medium text-slate-700 mb-1.5">ID khách hàng (nếu có)</label>
-                  <input v-model="createForm.khach_hang_id" type="number" class="input-base" placeholder="kh_id" />
+                
+                <div class="space-y-1">
+                  <label class="block text-xs font-bold text-surface-500 uppercase tracking-wider">Mã khách hàng liên kết (nếu có)</label>
+                  <input v-model="createForm.khach_hang_id" type="number" class="input-base text-xs font-semibold" placeholder="Ví dụ: 12" />
                 </div>
               </div>
             </div>
-            <div class="flex gap-3 px-6 py-4 border-t border-surface-100 bg-surface-50">
-              <button @click="createModal = false" class="btn-secondary flex-1">Huỷ</button>
-              <button @click="submitCreate" :disabled="createLoading" class="btn-primary flex-1">
+            
+            <div class="flex gap-3 px-6 py-4 border-t border-surface-200 bg-surface-50/50">
+              <button @click="createModal = false" class="btn-secondary flex-1 font-bold text-xs !py-3">Hủy</button>
+              <button @click="submitCreate" :disabled="createLoading" class="btn-primary flex-1 font-bold text-xs !py-3">
                 <span v-if="createLoading" class="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                <Plus v-else :size="15" />
-                {{ createLoading ? 'Đang tạo...' : 'Tạo tài khoản' }}
+                <Plus v-else :size="14" />
+                <span>{{ createLoading ? 'Đang khởi tạo...' : 'Xác nhận tạo mới' }}</span>
               </button>
             </div>
           </div>
@@ -555,45 +655,51 @@ onMounted(async () => {
     <!-- ════ Modal: Phân quyền / Đổi vai trò ════ -->
     <Teleport to="body">
       <Transition name="fade">
-        <div v-if="roleModal.show" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm" @click.self="roleModal.show = false">
-          <div class="card p-0 w-full max-w-sm animate-slide-up overflow-hidden">
-            <div class="flex items-center justify-between px-5 py-4 border-b border-surface-100">
+        <div v-if="roleModal.show" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-md" @click.self="roleModal.show = false">
+          <div class="card p-0 w-full max-w-sm animate-slide-up overflow-hidden border border-surface-200 shadow-2xl">
+            <div class="flex items-center justify-between px-5 py-4 border-b border-surface-200 bg-surface-50/50">
               <div>
-                <h2 class="text-base font-semibold font-display">Phân quyền tài khoản</h2>
-                <p class="text-xs text-slate-400 font-mono mt-0.5">@{{ roleModal.username }}</p>
+                <h2 class="text-xs font-bold uppercase tracking-wider text-surface-800">Điều chỉnh quyền hạn</h2>
+                <p class="text-[10px] text-surface-400 font-bold font-mono mt-1">Tài khoản: @{{ roleModal.username }}</p>
               </div>
-              <button @click="roleModal.show = false" class="p-1.5 rounded-lg hover:bg-surface-100 text-slate-400"><X :size="16" /></button>
+              <button @click="roleModal.show = false" class="p-1.5 rounded-lg hover:bg-surface-200 text-surface-400 transition-colors"><X :size="16" /></button>
             </div>
-            <div class="px-5 py-4 space-y-2">
-              <p class="text-xs text-slate-500 mb-3">Chọn vai trò mới — vai trò quyết định quyền truy cập trong hệ thống:</p>
+            
+            <div class="px-5 py-4 space-y-2.5 max-h-[50vh] overflow-y-auto">
+              <p class="text-[10px] font-bold text-surface-400 uppercase tracking-widest mb-2">Chọn vai trò hệ thống mới:</p>
+              
               <label v-for="vt in vaiTroList" :key="vt.vai_tro_id"
-                class="flex items-center gap-3 p-3 rounded-xl border cursor-pointer transition-all"
+                class="flex items-center gap-3 p-3 rounded-xl border-2 cursor-pointer transition-all relative"
                 :class="roleModal.new_vai_tro_id == vt.vai_tro_id
-                  ? 'border-brand-400 bg-brand-50 ring-1 ring-brand-300'
+                  ? 'border-brand-500 bg-brand-50/50'
                   : roleModal.current_vai_tro_id == vt.vai_tro_id
-                    ? 'border-slate-300 bg-slate-50'
-                    : 'border-surface-200 hover:border-surface-300'">
+                    ? 'border-surface-300 bg-surface-50'
+                    : 'border-surface-200 hover:border-surface-300 hover:bg-surface-50/50'">
                 <input type="radio" v-model="roleModal.new_vai_tro_id" :value="vt.vai_tro_id" class="sr-only" />
-                <span class="w-8 h-8 rounded-lg flex items-center justify-center text-base" :class="(roleStyle[vt.ma_vai_tro] || roleStyle.KHACH_HANG).class">
+                
+                <span class="w-8 h-8 rounded-lg flex items-center justify-center text-sm border shrink-0" :class="(roleStyle[vt.ma_vai_tro] || roleStyle.KHACH_HANG).class">
                   {{ (roleStyle[vt.ma_vai_tro] || roleStyle.KHACH_HANG).icon }}
                 </span>
+                
                 <div class="flex-1 min-w-0">
-                  <p class="text-sm font-semibold text-slate-800">{{ vt.ten_vai_tro }}</p>
-                  <p class="text-xs text-slate-400 truncate">{{ vt.mo_ta }}</p>
+                  <p class="text-xs font-bold text-surface-800">{{ vt.ten_vai_tro }}</p>
+                  <p class="text-[10px] text-surface-400 truncate mt-0.5">{{ vt.mo_ta }}</p>
                 </div>
+                
                 <span v-if="roleModal.current_vai_tro_id == vt.vai_tro_id && roleModal.new_vai_tro_id != vt.vai_tro_id"
-                  class="text-[10px] bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded-md font-medium shrink-0">Hiện tại</span>
-                <Check v-else-if="roleModal.new_vai_tro_id == vt.vai_tro_id" :size="16" class="text-brand-600 shrink-0" />
+                  class="text-[9px] bg-surface-200 text-surface-500 px-2 py-0.5 rounded-lg border font-bold shrink-0">Hiện tại</span>
+                <Check v-else-if="roleModal.new_vai_tro_id == vt.vai_tro_id" :size="14" class="text-brand-600 shrink-0" />
               </label>
             </div>
-            <div class="flex gap-3 px-5 py-4 border-t border-surface-100 bg-surface-50">
-              <button @click="roleModal.show = false" class="btn-secondary flex-1">Huỷ</button>
+            
+            <div class="flex gap-3 px-5 py-4 border-t border-surface-200 bg-surface-50/50">
+              <button @click="roleModal.show = false" class="btn-secondary flex-1 font-bold text-xs !py-2.5">Hủy</button>
               <button @click="submitChangeRole"
                 :disabled="roleLoading || !roleModal.new_vai_tro_id || roleModal.new_vai_tro_id == roleModal.current_vai_tro_id"
-                class="btn-primary flex-1">
+                class="btn-primary flex-1 font-bold text-xs !py-2.5 flex items-center justify-center gap-1.5">
                 <span v-if="roleLoading" class="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                <Shield v-else :size="14" />
-                {{ roleLoading ? '...' : 'Xác nhận' }}
+                <Shield v-else :size="13" />
+                <span>Xác nhận</span>
               </button>
             </div>
           </div>
@@ -604,34 +710,40 @@ onMounted(async () => {
     <!-- ════ Modal: Reset mật khẩu ════ -->
     <Teleport to="body">
       <Transition name="fade">
-        <div v-if="resetModal.show" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm" @click.self="resetModal.show = false">
-          <div class="card p-0 w-full max-w-sm animate-slide-up overflow-hidden">
-            <div class="flex items-center justify-between px-5 py-4 border-b border-surface-100">
+        <div v-if="resetModal.show" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-md" @click.self="resetModal.show = false">
+          <div class="card p-0 w-full max-w-sm animate-slide-up overflow-hidden border border-surface-200 shadow-2xl">
+            <div class="flex items-center justify-between px-5 py-4 border-b border-surface-200 bg-surface-50/50">
               <div>
-                <h2 class="text-base font-semibold font-display">Reset mật khẩu</h2>
-                <p class="text-xs text-slate-400 font-mono mt-0.5">@{{ resetModal.username }}</p>
+                <h2 class="text-xs font-bold uppercase tracking-wider text-surface-800">Cấp lại mật khẩu</h2>
+                <p class="text-[10px] text-surface-400 font-bold font-mono mt-1">Tài khoản: @{{ resetModal.username }}</p>
               </div>
-              <button @click="resetModal.show = false" class="p-1.5 rounded-lg hover:bg-surface-100 text-slate-400"><X :size="16" /></button>
+              <button @click="resetModal.show = false" class="p-1.5 rounded-lg hover:bg-surface-200 text-surface-400 transition-colors"><X :size="16" /></button>
             </div>
-            <div class="px-5 py-5">
-              <label class="block text-sm font-medium text-slate-700 mb-1.5">Mật khẩu mới</label>
-              <div class="relative">
-                <input v-model="resetModal.password" :type="resetModal.showPass ? 'text' : 'password'"
-                  class="input-base pr-10" placeholder="Tối thiểu 6 ký tự" @keyup.enter="submitReset" />
-                <button type="button" @click="resetModal.showPass = !resetModal.showPass" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
-                  <Eye v-if="!resetModal.showPass" :size="15" /><EyeOff v-else :size="15" />
-                </button>
+            
+            <div class="px-5 py-5 space-y-4">
+              <div class="space-y-1">
+                <label class="block text-xs font-bold text-surface-500 uppercase tracking-wider">Mật khẩu mới thay thế</label>
+                <div class="relative">
+                  <input v-model="resetModal.password" :type="resetModal.showPass ? 'text' : 'password'"
+                    class="input-base text-xs font-bold pr-10" placeholder="Nhập tối thiểu 6 ký tự..." @keyup.enter="submitReset" />
+                  <button type="button" @click="resetModal.showPass = !resetModal.showPass" class="absolute right-3 top-1/2 -translate-y-1/2 text-surface-400 hover:text-surface-500">
+                    <Eye v-if="!resetModal.showPass" :size="15" /><EyeOff v-else :size="15" />
+                  </button>
+                </div>
               </div>
-              <p class="text-xs text-slate-400 mt-2.5 p-2.5 bg-amber-50 rounded-lg border border-amber-100">
-                ⚠️ Mật khẩu mới có hiệu lực ngay. Người dùng cần đăng nhập lại.
-              </p>
+              
+              <div class="flex items-start gap-2 p-3 bg-amber-50 border border-amber-100 rounded-xl text-[10px] font-bold text-amber-800">
+                <AlertCircle :size="14" class="shrink-0 mt-0.5" />
+                <p class="leading-relaxed">Thay đổi này sẽ có hiệu lực ngay lập tức. Người dùng sẽ phải sử dụng mật khẩu mới này ở lượt đăng nhập tiếp theo.</p>
+              </div>
             </div>
-            <div class="flex gap-3 px-5 py-4 border-t border-surface-100 bg-surface-50">
-              <button @click="resetModal.show = false" class="btn-secondary flex-1">Huỷ</button>
-              <button @click="submitReset" :disabled="resetLoading" class="btn-primary flex-1">
+            
+            <div class="flex gap-3 px-5 py-4 border-t border-surface-200 bg-surface-50/50">
+              <button @click="resetModal.show = false" class="btn-secondary flex-1 font-bold text-xs !py-2.5">Hủy</button>
+              <button @click="submitReset" :disabled="resetLoading" class="btn-primary flex-1 font-bold text-xs !py-2.5 flex items-center justify-center gap-1.5">
                 <span v-if="resetLoading" class="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                <KeyRound v-else :size="14" />
-                {{ resetLoading ? '...' : 'Xác nhận reset' }}
+                <KeyRound v-else :size="13" />
+                <span>Cập nhật</span>
               </button>
             </div>
           </div>
@@ -642,32 +754,38 @@ onMounted(async () => {
     <!-- ════ Modal: Xóa tài khoản ════ -->
     <Teleport to="body">
       <Transition name="fade">
-        <div v-if="deleteModal.show" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm" @click.self="deleteModal.show = false">
-          <div class="card p-0 w-full max-w-sm animate-slide-up overflow-hidden border-red-100">
-            <div class="flex items-center justify-between px-5 py-4 border-b border-red-100 bg-red-50">
+        <div v-if="deleteModal.show" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-md" @click.self="deleteModal.show = false">
+          <div class="card p-0 w-full max-w-sm animate-slide-up overflow-hidden border border-rose-200 shadow-2xl">
+            <div class="flex items-center justify-between px-5 py-4 border-b border-rose-200 bg-rose-50/50">
               <div class="flex items-center gap-2.5">
-                <div class="w-8 h-8 rounded-lg bg-red-100 flex items-center justify-center">
-                  <AlertTriangle :size="16" class="text-red-600" />
+                <div class="w-7 h-7 rounded-lg bg-rose-100 flex items-center justify-center shrink-0">
+                  <AlertTriangle :size="14" class="text-rose-600" />
                 </div>
                 <div>
-                  <h2 class="text-base font-semibold font-display text-red-900">Xác nhận xóa tài khoản</h2>
-                  <p class="text-xs text-red-600 font-mono mt-0.5">@{{ deleteModal.username }}</p>
+                  <h2 class="text-xs font-bold uppercase tracking-wider text-rose-800">Xóa vĩnh viễn tài khoản</h2>
+                  <p class="text-[10px] text-rose-500 font-bold font-mono mt-0.5">@{{ deleteModal.username }}</p>
                 </div>
               </div>
-              <button @click="deleteModal.show = false" class="p-1.5 rounded-lg hover:bg-red-100 text-slate-400"><X :size="16" /></button>
+              <button @click="deleteModal.show = false" class="p-1.5 rounded-lg hover:bg-rose-100 text-rose-400 transition-colors"><X :size="16" /></button>
             </div>
-            <div class="px-5 py-5 space-y-3">
-              <p class="text-sm text-slate-700">Bạn chắc chắn muốn xóa tài khoản <strong>{{ deleteModal.username }}</strong> không?</p>
-              <p class="text-xs text-slate-500 p-2.5 bg-red-50 rounded-lg border border-red-100">
-                ⚠️ <strong>Cảnh báo:</strong> Hành động này không thể hoàn tác. Tài khoản sẽ bị xóa vĩnh viễn.
+            
+            <div class="px-5 py-5 space-y-3.5">
+              <p class="text-xs font-semibold text-surface-600 leading-relaxed">
+                Hành động này sẽ thực hiện gỡ bỏ hoàn toàn tài khoản <span class="font-bold text-surface-800">@{{ deleteModal.username }}</span> ra khỏi máy chủ lưu trữ.
               </p>
+              <div class="flex items-start gap-2 p-3 bg-rose-50/50 border border-rose-100 rounded-xl text-[10px] font-bold text-rose-700">
+                <AlertCircle :size="14" class="shrink-0 mt-0.5" />
+                <p class="leading-relaxed">Cảnh báo: Thao tác này là không thể khôi phục lại. Hãy cân nhắc kỹ trước khi quyết định.</p>
+              </div>
             </div>
-            <div class="flex gap-3 px-5 py-4 border-t border-surface-100 bg-surface-50">
-              <button @click="deleteModal.show = false" class="btn-secondary flex-1">Huỷ</button>
-              <button @click="submitDelete" :disabled="deleteLoading" class="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg font-medium text-sm text-white bg-red-600 hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors">
-                <span v-if="deleteLoading" class="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                <X v-else :size="14" />
-                {{ deleteLoading ? 'Đang xóa...' : 'Xóa tài khoản' }}
+            
+            <div class="flex gap-3 px-5 py-4 border-t border-surface-200 bg-surface-50/55">
+              <button @click="deleteModal.show = false" class="btn-secondary flex-1 font-bold text-xs !py-2.5">Hủy</button>
+              
+              <button @click="submitDelete" :disabled="deleteLoading" class="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl font-bold text-xs text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors shadow-sm shadow-rose-100">
+                <span v-if="deleteLoading" class="w-4.5 h-4.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                <X v-else :size="13" />
+                <span>Xóa vĩnh viễn</span>
               </button>
             </div>
           </div>

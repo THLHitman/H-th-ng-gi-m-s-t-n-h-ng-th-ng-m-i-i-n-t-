@@ -4,6 +4,24 @@ const vietmapService = require('../services/vietmap.service');
 const axios = require('axios');
 const FormData = require('form-data');
 
+// Haversine formula to calculate straight-line distance (in km)
+function getDistanceFromLatLonInKm(lat1, lon1, lat2, lon2) {
+  const R = 6371; // Radius of the earth in km
+  const dLat = deg2rad(lat2 - lat1);
+  const dLon = deg2rad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(deg2rad(lat1)) * Math.cos(deg2rad(lat2)) *
+    Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  const d = R * c; // Distance in km
+  return d;
+}
+
+function deg2rad(deg) {
+  return deg * (Math.PI / 180);
+}
+
 // ── TỈNH THÀNH ────────────────────────────────────────────
 
 // GET /api/danh-muc/tinh-thanh
@@ -55,11 +73,15 @@ const getBuuCuc = asyncHandler(async (req, res) => {
 
   const [rows] = await pool.query(
     `SELECT bc.buu_cuc_id, bc.ma_buu_cuc, bc.ten_buu_cuc,
-            bc.dia_chi, bc.so_dien_thoai, bc.loai_buu_cuc,
+            bc.so_dien_thoai, bc.loai_buu_cuc, bc.dia_chi_id,
+            dc.dia_chi_chi_tiet AS dia_chi,
+            dc.lat AS lat,
+            dc.lng AS lng,
             xp.ma_xa, xp.ten_xa, xp.cap,
             tt.ma_tinh, tt.ten_tinh
      FROM buu_cuc bc
-     JOIN xa_phuong xp ON bc.xa_id = xp.xa_id
+     LEFT JOIN dia_chi dc ON bc.dia_chi_id = dc.id_diachi
+     JOIN xa_phuong xp ON dc.xa_id = xp.xa_id
      JOIN tinh_thanh tt ON xp.tinh_id = tt.tinh_id
      WHERE ${conditions.join(' AND ')}
      ORDER BY tt.ma_tinh, bc.ma_buu_cuc`,
@@ -71,9 +93,16 @@ const getBuuCuc = asyncHandler(async (req, res) => {
 // GET /api/danh-muc/buu-cuc/:id
 const getBuuCucById = asyncHandler(async (req, res) => {
   const [rows] = await pool.query(
-    `SELECT bc.*, xp.ma_xa, xp.ten_xa, tt.ma_tinh, tt.ten_tinh
+    `SELECT bc.buu_cuc_id, bc.ma_buu_cuc, bc.ten_buu_cuc, dc.xa_id,
+            bc.so_dien_thoai, bc.loai_buu_cuc, bc.trang_thai, bc.dia_chi_id,
+            dc.dia_chi_chi_tiet AS dia_chi,
+            dc.lat AS lat,
+            dc.lng AS lng,
+            dc.tinh_id AS dc_tinh_id, dc.xa_id AS dc_xa_id,
+            xp.ma_xa, xp.ten_xa, tt.ma_tinh, tt.ten_tinh
      FROM buu_cuc bc
-     JOIN xa_phuong xp ON bc.xa_id = xp.xa_id
+     LEFT JOIN dia_chi dc ON bc.dia_chi_id = dc.id_diachi
+     JOIN xa_phuong xp ON dc.xa_id = xp.xa_id
      JOIN tinh_thanh tt ON xp.tinh_id = tt.tinh_id
      WHERE bc.buu_cuc_id = ?`,
     [req.params.id]
@@ -120,28 +149,148 @@ const createBuuCuc = asyncHandler(async (req, res) => {
         message: `Không thể geocode địa chỉ: ${geocodeResult.error}`
       });
     }
-
     finalLat = geocodeResult.data.coordinates.lat;
     finalLng = geocodeResult.data.coordinates.lng;
     finalDiaChi = geocodeResult.data.standardizedAddress || finalDiaChi;
   }
 
-  const [result] = await pool.query(
-    `INSERT INTO buu_cuc (ma_buu_cuc, ten_buu_cuc, xa_id, dia_chi, so_dien_thoai, loai_buu_cuc, lat, lng)
-     VALUES (?,?,?,?,?,?,?,?)`,
-    [ma_buu_cuc, ten_buu_cuc, xa_id, finalDiaChi, so_dien_thoai || null, loai_buu_cuc, finalLat, finalLng]
+  // Lấy tinh_id từ xa_id để điền vào bảng dia_chi
+  const [[xaInfo]] = await pool.query(
+    'SELECT tinh_id FROM xa_phuong WHERE xa_id = ?', [xa_id]
+  );
+  if (!xaInfo) return res.status(400).json({ success: false, message: 'Xã/phường không tồn tại' });
+
+  // Sử dụng transaction để đảm bảo toàn vẹn dữ liệu
+  const conn = await pool.getConnection();
+  await conn.beginTransaction();
+  try {
+    // 1. Tạo bản ghi địa chỉ trong bảng dia_chi
+    const [diaChiResult] = await conn.query(
+      `INSERT INTO dia_chi (tinh_id, xa_id, dia_chi_chi_tiet, lat, lng)
+       VALUES (?, ?, ?, ?, ?)`,
+      [xaInfo.tinh_id, xa_id, finalDiaChi || '', finalLat, finalLng]
+    );
+    const idDiachi = diaChiResult.insertId;
+
+    // 2. Tạo bưu cục với dia_chi_id trỏ vào bản ghi vừa tạo
+    const [result] = await conn.query(
+      `INSERT INTO buu_cuc (ma_buu_cuc, ten_buu_cuc, so_dien_thoai, loai_buu_cuc, dia_chi_id)
+       VALUES (?,?,?,?,?)`,
+      [ma_buu_cuc, ten_buu_cuc, so_dien_thoai || null, loai_buu_cuc, idDiachi]
+    );
+
+    await conn.commit();
+    conn.release();
+
+    res.status(201).json({
+      success: true,
+      message: 'Tạo bưu cục thành công',
+      data: {
+        buu_cuc_id: result.insertId,
+        dia_chi_id: idDiachi,
+        dia_chi: finalDiaChi,
+        coordinates: finalLat !== null && finalLng !== null
+          ? { lat: finalLat, lng: finalLng }
+          : null,
+      },
+    });
+  } catch (err) {
+    await conn.rollback();
+    conn.release();
+    throw err;
+  }
+});
+
+// POST /api/danh-muc/buu-cuc-gan-nhat
+const getBuuCucGanNhat = asyncHandler(async (req, res) => {
+  const { dia_chi, lat, lng } = req.body;
+
+  let finalLat = lat !== undefined ? Number(lat) : null;
+  let finalLng = lng !== undefined ? Number(lng) : null;
+  let address = dia_chi;
+
+  // Nếu không có tọa độ, dùng geocode để lấy
+  if (address && (finalLat === null || finalLng === null)) {
+    const geocodeResult = await vietmapService.geocodeAddress(address);
+    if (!geocodeResult.success) {
+      return res.status(400).json({ success: false, message: 'Không thể định vị được địa chỉ này để tìm bưu cục gần nhất' });
+    }
+    finalLat = geocodeResult.data.coordinates.lat;
+    finalLng = geocodeResult.data.coordinates.lng;
+  }
+
+  if (finalLat === null || finalLng === null) {
+    return res.status(400).json({ success: false, message: 'Vui lòng cung cấp tọa độ hoặc địa chỉ để tìm bưu cục' });
+  }
+
+  // Lấy tất cả bưu cục (hoặc giới hạn trong tỉnh nếu muốn nhanh hơn, nhưng đây ta lấy tất cả có tọa độ)
+  const [buuCucs] = await pool.query(
+    `SELECT bc.buu_cuc_id, bc.ma_buu_cuc, bc.ten_buu_cuc, bc.so_dien_thoai,
+            dc.lat, dc.lng, dc.dia_chi_chi_tiet, tt.ten_tinh
+     FROM buu_cuc bc
+     JOIN dia_chi dc ON bc.dia_chi_id = dc.id_diachi
+     JOIN xa_phuong xp ON dc.xa_id = xp.xa_id
+     JOIN tinh_thanh tt ON xp.tinh_id = tt.tinh_id
+     WHERE bc.trang_thai = 1 AND dc.lat IS NOT NULL AND dc.lng IS NOT NULL`
   );
 
-  res.status(201).json({
+  if (!buuCucs.length) {
+    return res.status(404).json({ success: false, message: 'Không có bưu cục nào hoạt động' });
+  }
+
+  // Lọc bưu cục bằng khoảng cách đường chim bay (Haversine) để lấy top 5 gần nhất
+  buuCucs.forEach(bc => {
+    bc.straightDistance = getDistanceFromLatLonInKm(finalLat, finalLng, bc.lat, bc.lng);
+  });
+  
+  buuCucs.sort((a, b) => a.straightDistance - b.straightDistance);
+  const topBuuCucs = buuCucs.slice(0, 5);
+
+  // Gọi Matrix API để tính khoảng cách di chuyển thực tế
+  const origins = [[finalLat, finalLng]];
+  const destinations = topBuuCucs.map(bc => [bc.lat, bc.lng]);
+
+  const matrixResult = await vietmapService.calculateMatrix(origins, destinations);
+  
+  if (!matrixResult.success || !matrixResult.data || !matrixResult.data.distances) {
+    // Nếu gọi API thất bại, fallback về khoảng cách đường chim bay
+    return res.json({
+      success: true,
+      message: 'Lấy bưu cục gần nhất (dựa trên đường chim bay)',
+      data: {
+        buuCuc: topBuuCucs[0],
+        distance_meters: Math.round(topBuuCucs[0].straightDistance * 1000)
+      }
+    });
+  }
+
+  // Distances là mảng 2 chiều, distances[0] chứa khoảng cách từ điểm nguồn (receiver) tới từng bưu cục đích
+  const actualDistances = matrixResult.data.distances[0];
+  
+  let closestBuuCuc = null;
+  let minDistance = Infinity;
+
+  topBuuCucs.forEach((bc, index) => {
+    const d = actualDistances[index];
+    if (d !== undefined && d !== null && d < minDistance) {
+      minDistance = d;
+      closestBuuCuc = bc;
+    }
+  });
+
+  if (!closestBuuCuc) {
+    closestBuuCuc = topBuuCucs[0]; // Fallback
+    minDistance = Math.round(closestBuuCuc.straightDistance * 1000);
+  }
+
+  res.json({
     success: true,
-    message: 'Tạo bưu cục thành công',
     data: {
-      buu_cuc_id: result.insertId,
-      dia_chi: finalDiaChi,
-      coordinates: finalLat !== null && finalLng !== null
-        ? { lat: finalLat, lng: finalLng }
-        : null,
-    },
+      buuCuc: closestBuuCuc,
+      distance_meters: minDistance,
+      duration_seconds: matrixResult.data.durations ? matrixResult.data.durations[0][topBuuCucs.indexOf(closestBuuCuc)] : null,
+      receiver_coordinates: { lat: finalLat, lng: finalLng }
+    }
   });
 });
 
@@ -211,8 +360,8 @@ const getDiaChiChiTiet = asyncHandler(async (req, res) => {
 // GET /api/danh-muc/loai-hang
 const getLoaiHang = asyncHandler(async (req, res) => {
   const [rows] = await pool.query(
-    `SELECT loai_hang_id, ma_loai, ten_loai, icon_emoji,
-            mau_hien_thi, can_bao_quan_dac_biet, phu_thu_phan_tram
+    `SELECT loai_hang_id, ma_loai, ten_loai, mo_ta,
+            can_bao_quan_dac_biet, phu_thu_phan_tram, phu_thu_co_dinh
      FROM loai_hang_hoa WHERE trang_thai = 1 ORDER BY loai_hang_id`
   );
   res.json({ success: true, data: rows });
@@ -223,8 +372,7 @@ const getLoaiHang = asyncHandler(async (req, res) => {
 // GET /api/danh-muc/dich-vu
 const getDichVu = asyncHandler(async (req, res) => {
   const [rows] = await pool.query(
-    `SELECT dich_vu_id, ma_dich_vu, ten_dich_vu, mo_ta,
-            thoi_gian_du_kien_h, co_ho_tro_cod
+    `SELECT dich_vu_id, ma_dich_vu, ten_dich_vu, mo_ta, co_ho_tro_cod
      FROM dich_vu_van_chuyen WHERE trang_thai = 1 ORDER BY dich_vu_id`
   );
   res.json({ success: true, data: rows });
@@ -244,7 +392,6 @@ const getNhanVien = asyncHandler(async (req, res) => {
 
   const [rows] = await pool.query(
     `SELECT nv.nv_id, nv.ma_nv, nv.ho_ten, nv.so_dien_thoai,
-            nv.ten_vi_tri_mo_ta,
             vt.ma_vai_tro, vt.ten_vai_tro,
             bc.ma_buu_cuc, bc.ten_buu_cuc
      FROM nhan_vien nv
@@ -344,8 +491,15 @@ const getStaticMap = asyncHandler(async (req, res) => {
   }
 });
 
+const getVietmapKey = asyncHandler(async (req, res) => {
+  res.json({
+    success: true,
+    apiKey: process.env.VIETMAP_STATIC_MAP_KEY
+  });
+});
+
 module.exports = {
   getTinhThanh, getXaPhuong,
-  getBuuCuc, getBuuCucById, createBuuCuc, geocode, autocompleteDiaChi, getDiaChiChiTiet,
-  getLoaiHang, getDichVu, getNhanVien, getStaticMap,
+  getBuuCuc, getBuuCucById, createBuuCuc, getBuuCucGanNhat, geocode, autocompleteDiaChi, getDiaChiChiTiet,
+  getLoaiHang, getDichVu, getNhanVien, getStaticMap, getVietmapKey,
 };
